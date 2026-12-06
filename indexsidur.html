@@ -216,9 +216,9 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
     <label class="full">נציג<select id="iA" required></select></label>
     <label>סוג<select id="iK"></select></label>
     <label>סטטוס<select id="iS"><option value="ok">מאושר</option><option value="pend">ממתין לאישור</option></select></label>
-    <label>מתאריך<input type="date" id="iF" required></label>
+    <label id="frL">מתאריך<input type="date" id="iF" required></label>
     <label><span id="toL">עד תאריך</span><input type="date" id="iT"></label>
-    <div class="full" id="wdBox" hidden><div style="font-size:14px;color:var(--mute);margin-bottom:4px">בימים</div><div class="wd" id="iW"></div></div>
+    <div class="full" id="wdBox" hidden><div style="font-size:15px;font-weight:600;margin-bottom:4px">באילו ימים הוא/היא לא עובד/ת?</div><div class="wd" id="iW"></div></div>
     <label>מתי<select id="iP"></select></label>
     <label>הערה<input id="iN" placeholder="למשל: עד 14:00"></label>
   </div>
@@ -302,6 +302,13 @@ table.grid{min-width:820px}
 .k7{background:#cfe0f5}.k8{background:#ecd9c6}
 .k5{background:#fff;border:2px solid var(--dusk);color:var(--dusk)}.k6{background:#fff;border:2px solid #8a809a;color:var(--ink)}
 .chip.pend{outline:2px dashed #211833}
+.grid td.blk{background:repeating-linear-gradient(-45deg,#f1edf8 0 8px,#e7e1f1 8px 16px)}
+.grid td.blk input.sh{background:transparent;border:1.5px solid #c9bfdb;color:#6b4fa3;font-size:14px}
+.grid td.blk input.sh::placeholder{color:#6b4fa3;font-weight:600}
+.arow2{border-bottom:1px solid var(--line);padding:6px 0}.arow2 .arow{border:0;padding:0;flex-wrap:wrap}
+.arow2 .arow input{flex:1 1 160px}
+.fxl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:14px;color:var(--mute)}
+.fxc{min-height:34px;font-size:14px;padding:0 10px;border:2px solid var(--dusk);color:var(--dusk);background:#fff;border-radius:999px}
 .more{margin:14px 0;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:6px 14px}
 .more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .more>*:not(summary){margin:8px 8px 10px 0}
@@ -332,7 +339,7 @@ const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const sunday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-x.getDay())};
 const fmt=s=>{const d=parse(s);return d.getDate()+'.'+(d.getMonth()+1)};
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
-const KINDS={vac:['חופשה','k1'],sick:['מחלה','k7'],mat:['חל"ד','k8'],res:['מילואים / צבא','k2'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['אילוץ קבוע','k5'],other:['אחר','k6']};
+const KINDS={vac:['חופשה','k1'],sick:['מחלה','k7'],mat:['חל"ד','k8'],res:['מילואים / צבא','k2'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['קבוע (משרה)','k5'],other:['אחר','k6']};
 const PARTS={all:'לא זמין כל היום',am:'לא זמין בבוקר',pm:'לא זמין בערב'};
 const PSH={am:'לא בבוקר',pm:'לא בערב'};
 const today=iso(new Date());
@@ -401,7 +408,8 @@ function renderWeek(){
   const wn=W.notes||{};
   const body=list.map(a=>{let wh=0;const tds=dates.map(d=>{const raw=(shifts[a.id]||{})[d]||'',x=parseShift(raw),c=cell[a.id+d];if(x)wh+=x.mins/60;
       const conf=x&&c.length?(c.some(r=>(r.part||'all')==='all')?' conf hard':' conf'):'';
-      return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}</td>`}).join('');
+      const blk=!raw&&c.some(r=>r.kind==='fixed'&&(r.part||'all')==='all'&&r.status!=='pend');
+      return `<td class="day${conf}${blk?' blk':''}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="${blk?'חסום — קבוע':'שעות'}" ${blk?'disabled':''} aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}</td>`}).join('');
     return `<tr><td class="nm">${esc(a.name)}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${wh?hrs(wh):''}</td></tr>`}).join('');
   $('#gridBox').innerHTML=`<table class="grid"><thead>${head}</thead><tbody>${body||`<tr><td colspan="10" class="mute">אין נציג בשם הזה</td></tr>`}</tbody><tfoot><tr><td class="nm">סה״כ שעות</td><td></td>${dates.map(d=>`<td style="text-align:center">${hrs(dayH[d])}<br><small style="font-weight:400">${dayN[d]} נציגים</small></td>`).join('')}<td style="text-align:center">${hrs(totH)}</td></tr></tfoot></table>`;
   if(keep){const el=document.querySelector(`input.sh[data-sa="${CSS.escape(keep.a)}"][data-sd="${keep.d}"]`);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.p,keep.p)}catch(x){}}}
@@ -484,14 +492,18 @@ $('#addR').onclick=()=>openForm(null,{from:today,to:today,kind:'vac'});
 /* ---------- agents view ---------- */
 function renderAgents(){
   const on=agents.filter(a=>a.active!==false),off=agents.filter(a=>a.active===false);
-  const row=a=>{const n=reqs.filter(r=>r.agentId===a.id&&(r.kind==='fixed'&&!r.to||(r.to||r.from)>=today)).length;
-    return `<div class="arow"><input value="${esc(a.name)}" data-ren="${esc(a.id)}" aria-label="שם הנציג"><small>${n} בקשות פתוחות</small><button type="button" data-act="${esc(a.id)}">${a.active===false?'החזרה לפעילים':'לא פעיל'}</button></div>`};
+  const row=a=>{const fx=reqs.filter(r=>r.agentId===a.id&&r.kind==='fixed'&&(!r.to||r.to>=today));
+    const ft=fx.map(r=>`<button type="button" class="fxc" data-fe="${esc(r.id)}">${esc((r.days||[]).map(i=>DAYS[i]).join(', '))}${r.part&&r.part!=='all'?' · '+PSH[r.part]:''}${r.note?' · '+esc(r.note):''}</button>`).join('');
+    return `<div class="arow2"><div class="arow"><input value="${esc(a.name)}" data-ren="${esc(a.id)}" aria-label="שם הנציג"><button type="button" data-fx="${esc(a.id)}">+ יום קבוע</button><button type="button" data-act="${esc(a.id)}">${a.active===false?'החזרה לפעילים':'לא פעיל'}</button></div>${ft?`<div class="fxl"><span>לא עובד/ת קבוע:</span>${ft}</div>`:''}</div>`};
   $('#agH').textContent=`נציגים פעילים (${on.length})`;
   $('#agList').innerHTML=on.map(row).join('')||'<p class="mute">עוד אין נציגים.</p>';
   $('#agOff').innerHTML=off.map(row).join('')||'<p class="mute">אין.</p>';
 }
 $('#v-agents').addEventListener('change',async e=>{const i=e.target.closest('[data-ren]');if(!i)return;const v=i.value.trim();if(!v)return;try{await db.doc('agents/'+i.dataset.ren).update({name:v});toast('השם עודכן')}catch(x){fail(x)}});
-$('#v-agents').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=agents.find(x=>x.id===b.dataset.act);try{await db.doc('agents/'+a.id).update({active:a.active===false})}catch(x){fail(x)}});
+$('#v-agents').addEventListener('click',async e=>{
+  const fx=e.target.closest('[data-fx]');if(fx){openForm(null,{agentId:fx.dataset.fx,kind:'fixed',from:today,part:'all'});return}
+  const fe=e.target.closest('[data-fe]');if(fe){openForm(reqs.find(r=>r.id===fe.dataset.fe));return}
+  const b=e.target.closest('[data-act]');if(!b)return;const a=agents.find(x=>x.id===b.dataset.act);try{await db.doc('agents/'+a.id).update({active:a.active===false})}catch(x){fail(x)}});
 $('#bulkAdd').onclick=async()=>{
   if(!db)return toast('אין חיבור למאגר');
   const have=new Set(agents.map(a=>a.name));
@@ -504,7 +516,7 @@ $('#bulkAdd').onclick=async()=>{
 $('#iK').innerHTML=Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
 $('#iP').innerHTML=Object.entries(PARTS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('#iW').innerHTML=DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}">${d}</label>`).join('');
-function syncKind(){const f=$('#iK').value==='fixed';$('#wdBox').hidden=!f;$('#toL').textContent=f?'עד תאריך (ריק = ללא סוף)':'עד תאריך'}
+function syncKind(){const f=$('#iK').value==='fixed';$('#wdBox').hidden=!f;$('#toL').textContent=f?'עד תאריך (להשאיר ריק = לתמיד)':'עד תאריך';$('#frL').firstChild.textContent=f?'החל מתאריך':'מתאריך'}
 function showExist(){
   const a=$('#iA').value,list=reqs.filter(r=>r.agentId===a&&r.id!==editId&&(r.kind==='fixed'&&!r.to||(r.to||r.from)>=today)).sort((x,y)=>x.from.localeCompare(y.from));
   const box=$('#exist');box.hidden=!list.length;
