@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>אילוצי סידור עבודה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm night-desk operations tool, clear and quick to scan
+   IDEA: the shift board on the supervisor's desk — every agent, every day, one sheet
+   PICTURE: the weekly grid itself, agents × days, with colored constraint chips
+   COLOUR and TYPE: plum-black ground, white ink, rose accent, dusk support; Heebo light titles + Heebo body
+   LAYOUT: tabs, week bar, then grid filling the screen; requests and agents as calm lists */
+:root{color-scheme:dark;--bg:#1a0f1f;--card:#24162b;--line:rgba(255,255,255,.1);--ink:#fff;--mute:#c9bcd4;--rose:#ff8fa3;--dusk:#8f7aa8}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+input,select,textarea{background:#140a18;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
+.pri{background:var(--rose);color:#1a0f1f;border:0;font-weight:600}
+h1{font-weight:300;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;text-wrap:balance}
+h2{font-weight:600;font-size:22px;margin:0 0 12px}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:end;justify-content:space-between}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:var(--mute);text-decoration:none;padding:10px 16px;border-radius:999px;border:1px solid var(--line);min-height:44px;display:inline-flex;align-items:center}
+nav a.on{background:#fff;color:var(--bg);border-color:#fff;font-weight:600}
+#status{color:var(--rose);font-size:14px;min-height:1.2em;margin-top:8px}
+</style>
+<header class="band" style="padding-bottom:8px"><div class="wrap">
+  <div class="top">
+    <div><h1>סידור עבודה</h1><div class="mute">שעות, חופשות ואילוצים של כל הנציגים — במקום אחד</div></div>
+    <nav><button type="button" id="logout" hidden style="min-height:44px;border-radius:999px">יציאה</button><a href="#week" data-v="week">סידור שבועי</a><a href="#requests" data-v="requests">חופשות ואילוצים</a><a href="#agents" data-v="agents">רשימת נציגים</a></nav>
+  </div>
+  <div id="status"></div>
+</div></header>
+
+<style>
+.wkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.wkbar .lbl{font-size:24px;font-weight:600;margin-inline-end:8px;white-space:nowrap}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border-radius:12px;padding:10px 16px}
+.stat b{font-size:26px;font-weight:800;display:block;line-height:1.1}
+.stat span{font-size:13px;color:var(--mute)}
+.miss{background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.miss .names{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.miss button{min-height:36px;font-size:14px;border-color:var(--rose);color:var(--rose);background:none}
+table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
+.grid th,.grid td{border-bottom:1px solid var(--line);padding:6px;vertical-align:top;text-align:start}
+.grid thead th{font-weight:600;font-size:14px;position:sticky;top:0;background:var(--bg);z-index:2}
+.grid thead th small{display:block;color:var(--mute);font-weight:400}
+.grid .cnt{display:block;font-size:12px;color:var(--rose);font-weight:400}
+.grid td.nm,.grid th.nm{position:sticky;right:0;background:var(--bg);z-index:1;font-weight:600;width:150px;white-space:nowrap}
+.grid td.day{cursor:pointer;min-width:128px;height:46px}
+.grid input.sh{min-height:34px;padding:4px 6px;font-size:16px;text-align:center;direction:ltr;margin-bottom:4px;background:#2c1c34;border-color:rgba(255,255,255,.12)}
+.grid input.sh:not(:placeholder-shown){background:#fff;color:#1a0f1f;font-weight:600;border-color:#fff}
+.grid input.sh.bad{outline:2px solid var(--rose)}
+.grid td.conf input.sh{box-shadow:0 0 0 3px #f6c77d}
+.grid td.conf.hard input.sh{box-shadow:0 0 0 3px var(--rose)}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:18px}
+.dc{background:var(--rose);color:#1a0f1f;border-radius:14px;padding:12px 14px}
+.dc.zero{background:var(--card);color:var(--mute)}
+.dc small{display:block;font-size:13px}
+.dc b{display:block;font-size:34px;font-weight:800;line-height:1.05;margin:4px 0 2px}
+.dc span{font-size:14px;font-weight:600}
+.grid tfoot td{font-weight:800;border-top:2px solid rgba(255,255,255,.3);padding:10px 6px;background:var(--card)}
+.grid tfoot td.nm{background:var(--card)}
+.grid .tot{font-size:12px;color:#fff;font-weight:400;display:block}
+.grid td.wh{font-weight:600;white-space:nowrap;text-align:center}
+.cov{border-collapse:collapse;min-width:520px;width:100%;margin-top:8px;font-size:14px}
+.cov th,.cov td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:center}
+.cov th:first-child,.cov td:first-child{text-align:start;white-space:nowrap;direction:ltr}
+.cov td span{display:inline-block;min-width:30px;border-radius:6px;padding:1px 6px}
+.grid .wn{display:block;white-space:normal;font-weight:400;font-size:12px;color:var(--mute);max-width:150px}
+.fut-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.fut-row span{flex:1 1 220px}
+.fut-row button{min-height:36px;font-size:14px;border-color:var(--line);color:#fff}
+.fut-row .pri{background:var(--rose);color:#1a0f1f}
+.imp-prev{max-height:40vh;overflow:auto;margin-top:10px;font-size:14px}
+.imp-prev table{width:100%;border-collapse:collapse}
+.imp-prev td,.imp-prev th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:start}
+.bad{color:var(--rose)}
+.grid td.day:hover{background:rgba(255,255,255,.04)}
+.grid td.ok{width:56px;text-align:center}
+.grid td.ok input{width:22px;height:22px;min-height:0}
+.chip{display:block;width:100%;text-align:start;min-height:30px;padding:3px 8px;margin-bottom:4px;border-radius:8px;border:0;font-size:13px;line-height:1.3;color:#1a0f1f;font-weight:600}
+.k1{background:var(--rose)}.k2{background:#c3b2dc}.k3{background:#9fd8cf}.k4{background:#fff}
+.k5{background:none;border:1.5px solid var(--dusk);color:#d9cce6}.k6{background:none;border:1.5px solid rgba(255,255,255,.4);color:#fff}
+.chip.pend{outline:2px dashed #fff;outline-offset:-2px;opacity:.8}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:13px}
+.legend .chip{display:inline-block;width:auto;margin:0}
+.empty{background:var(--card);border-radius:14px;padding:28px;text-align:center}
+</style>
+<section class="band view" id="v-week" style="padding-top:8px"><div class="wrap">
+  <div class="wknav">
+    <button id="prev" class="navb">→ שבוע קודם</button>
+    <div class="wkmid"><span class="lbl" id="wkLbl"></span><button id="thisWk" class="link">חזרה לשבוע הנוכחי</button></div>
+    <button id="next" class="navb">שבוע הבא ←</button>
+  </div>
+  <div class="help" id="help">
+    <b>איך עובדים עם הסידור — 3 צעדים</b>
+    <ol>
+      <li>חופשות ואילוצים שהנציגים שולחים בוואטסאפ — מזינים בכפתור <b>"+ הוספת אילוץ"</b>. הם יופיעו לבד ביום הנכון.</li>
+      <li>בטבלה למטה, ליד כל נציג, כותבים את <b>שעות המשמרת</b> בכל יום. למשל: <b>9-15</b> או <b>9-17</b>. נשמר לבד.</li>
+      <li>בכרטיסים הצבעוניים רואים <b>כמה שעות וכמה נציגים</b> יש בכל יום.</li>
+    </ol>
+    <button id="helpX" class="pri">הבנתי</button>
+  </div>
+  <h2>כמה שעות יש בכל יום</h2>
+  <div class="days" id="days"></div>
+  <div class="tools">
+    <button class="pri" id="addW">+ הוספת אילוץ</button>
+    <button id="copyS">העתקת הסידור לוואטסאפ</button>
+    <input id="q" placeholder="חיפוש נציג לפי שם">
+  </div>
+  <div class="miss" id="miss"></div>
+  <div class="miss" id="fut" hidden></div>
+  <div class="stats" id="stats" hidden></div>
+  <h2>הסידור — שעות לכל נציג</h2>
+  <p class="tip">כותבים שעות בתיבה הלבנה (למשל <b>9-15</b>). <span class="sw y"></span> מסגרת צהובה = לנציג יש אילוץ באותו יום. <span class="sw r"></span> מסגרת אדומה = הוא ביקש לא לעבוד כל היום.</p>
+  <div class="scroll" id="gridBox"></div>
+  <div class="legend" id="legend"></div>
+  <details class="more"><summary>אפשרויות נוספות</summary>
+    <label class="chk"><input type="checkbox" id="sat"> להציג גם את יום שבת</label>
+    <button id="copy">העתקת רשימת האילוצים של השבוע</button>
+  </details>
+  <h2 style="margin-top:28px">כמה נציגים בכל שעה</h2>
+  <div class="scroll" id="covBox"></div>
+  
+</div></section>
+
+<style>
+.flt{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;align-items:center}
+table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
+.lst th,.lst td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.lst th{font-size:13px;color:var(--mute);font-weight:400}
+.lst .dt{white-space:nowrap}
+.lst .act{white-space:nowrap}
+.lst .act button{min-height:36px;font-size:14px;padding:0 10px}
+.del.arm{background:var(--rose);color:#1a0f1f}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band view" id="v-requests" hidden><div class="wrap">
+  <h2>בקשות, חופשות ואילוצים קבועים</h2>
+  <div class="flt">
+    <select id="fA"><option value="">כל הנציגים</option></select>
+    <select id="fK"><option value="">כל הסוגים</option></select>
+    <label class="mute" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fP" style="width:20px;min-height:0"> כולל בקשות שעברו</label>
+    <button class="pri" id="addR">+ הוספת חופשה או אילוץ</button>
+  </div>
+  <div id="reqBox"></div>
+</div></section>
+
+<style>
+.agrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px}
+@media(max-width:800px){.agrid{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--card);border-radius:14px;padding:18px}
+.arow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.arow input{flex:1}
+.arow small{white-space:nowrap;color:var(--mute)}
+.arow button{min-height:40px;font-size:14px;white-space:nowrap}
+</style>
+<section class="band view" id="v-agents" hidden><div class="wrap">
+  <div class="agrid">
+    <div class="box">
+      <h2>הוספת נציגים</h2>
+      <p class="mute" style="margin-top:0">שם בכל שורה — אפשר להדביק את כל הרשימה בבת אחת.</p>
+      <textarea id="bulk" rows="8" placeholder="ישראל ישראלי&#10;דנה כהן"></textarea>
+      <button class="pri" id="bulkAdd" style="margin-top:10px;width:100%">הוסף</button>
+    </div>
+    <div class="box">
+      <h2 id="agH">נציגים</h2>
+      <div id="agList"></div>
+      <details style="margin-top:14px"><summary class="mute" style="cursor:pointer;min-height:32px">נציגים לא פעילים</summary><div id="agOff"></div></details>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(10,4,12,.7);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:20}
+.ov[hidden]{display:none}
+.dlg{background:var(--card);border-radius:16px;padding:20px;width:min(560px,100%)}
+.fg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.fg label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.fg .full{grid-column:1/-1}
+.wd{display:flex;flex-wrap:wrap;gap:6px}
+.wd label{display:flex;gap:4px;align-items:center;background:#140a18;padding:6px 10px;border-radius:8px;color:#fff}
+.wd input{width:18px;min-height:0}
+.exist{font-size:14px;margin-top:12px;background:#140a18;border-radius:10px;padding:10px 12px}
+.btns{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+#err{color:var(--rose);font-size:14px;min-height:1.2em}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#fff;color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;z-index:30}
+#toast[hidden]{display:none}
+@media(max-width:520px){.fg{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ov" id="ov" hidden><form class="dlg" id="frm">
+  <h2 id="fH">אילוץ חדש</h2>
+  <div class="fg">
+    <label class="full">נציג<select id="iA" required></select></label>
+    <label>סוג<select id="iK"></select></label>
+    <label>סטטוס<select id="iS"><option value="ok">מאושר</option><option value="pend">ממתין לאישור</option></select></label>
+    <label>מתאריך<input type="date" id="iF" required></label>
+    <label><span id="toL">עד תאריך</span><input type="date" id="iT"></label>
+    <div class="full" id="wdBox" hidden><div style="font-size:14px;color:var(--mute);margin-bottom:4px">בימים</div><div class="wd" id="iW"></div></div>
+    <label>מתי<select id="iP"></select></label>
+    <label>הערה<input id="iN" placeholder="למשל: עד 14:00"></label>
+  </div>
+  <div class="exist" id="exist" hidden></div>
+  <div id="err"></div>
+  <div class="btns">
+    <div style="display:flex;gap:8px"><button class="pri" type="submit">שמירה</button><button type="button" id="cancel">ביטול</button></div>
+    <button type="button" class="del" id="fDel" hidden>מחיקה</button>
+  </div>
+</form></div>
+<div class="ov" id="ovL" hidden><form class="dlg" id="login" style="width:min(400px,100%)">
+  <h2>כניסה למערכת</h2>
+  <div class="fg"><label class="full">אימייל<input type="email" id="lE" autocomplete="username" required></label>
+  <label class="full">סיסמה<input type="password" id="lP" autocomplete="current-password" required></label></div>
+  <div id="lErr" style="color:var(--rose);font-size:14px;min-height:1.2em;margin-top:8px"></div>
+  <button class="pri" type="submit" style="width:100%;margin-top:8px">כניסה</button>
+</form></div>
+<div id="toast" hidden></div>
+
+<style>
+/* Accessible light theme: larger type, high contrast, bigger targets */
+:root{color-scheme:light;--bg:#fbfaff;--card:#f1edf8;--line:#ddd6ea;--ink:#211833;--mute:#5a5069;--rose:#c2185b;--dusk:#6b4fa3}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
+body{font-size:17px;line-height:1.6;background:var(--bg);color:var(--ink)}
+h1{font-weight:800;color:var(--ink)}h2{font-size:21px;margin:22px 0 10px}
+button{background:#fff;border:1.5px solid var(--line);color:var(--ink);min-height:48px;font-weight:600;border-radius:12px}
+button:hover{border-color:var(--dusk)}
+.pri{background:var(--rose);color:#fff;border:0}
+input,select,textarea{background:#fff;border:1.5px solid #bdb3cf;color:var(--ink);min-height:48px;font-size:17px}
+input::placeholder,textarea::placeholder{color:#8a809a}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #6b4fa3}
+nav a{color:var(--ink);border:1.5px solid var(--line);background:#fff;font-weight:600;min-height:48px}
+nav a.on{background:var(--dusk);color:#fff;border-color:var(--dusk)}
+#logout{background:#fff}
+#status{color:var(--rose);font-weight:600}
+.wknav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:10px;margin-bottom:16px}
+.wkmid{text-align:center}.wkmid .lbl{display:block;font-size:21px;font-weight:800;white-space:normal}
+.link{background:none;border:0;color:var(--dusk);text-decoration:underline;min-height:36px;font-weight:600;padding:0 6px}
+.navb{font-size:16px;padding:0 12px}
+@media(max-width:520px){.wknav{grid-template-columns:1fr 1fr}.wkmid{grid-column:1/-1;order:-1}}
+.help{background:#fff6d9;border:1.5px solid #f0d77a;border-radius:16px;padding:14px 18px;margin-bottom:8px}
+.help ol{margin:8px 0 12px;padding-inline-start:22px}.help li{margin-bottom:6px}
+.help[hidden]{display:none}
+.stats[hidden]{display:none}
+.days{grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+@media(max-width:520px){.dc{padding:10px}.dc b{font-size:32px}}
+.dc{background:#fff;color:var(--ink);border:2px solid var(--line);border-top:6px solid var(--rose);border-radius:14px;padding:12px 14px}
+.dc.zero{background:#fff;color:var(--mute);border-top-color:var(--line)}
+.dc.all{background:var(--dusk);color:#fff;border-color:var(--dusk)}
+.dc small{font-size:15px;font-weight:600}.dc b{font-size:38px}.dc span{font-size:16px;font-weight:600}
+.dc em{display:block;font-style:normal;font-size:15px;margin-top:2px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 12px}.tools input{flex:1 1 200px;width:auto}
+.miss{background:#fff;border:1.5px solid var(--line)}
+.miss button{border-color:var(--rose);color:var(--rose);background:#fff;min-height:44px;font-size:16px}
+.fut-row button{color:var(--ink)}
+.tip{font-size:16px;color:var(--mute);margin:0 0 10px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-inline-start:6px}
+.sw.y{border:3px solid #e0a800}.sw.r{border:3px solid var(--rose)}
+table.grid{min-width:820px}
+.grid thead th,.grid td.nm,.grid th.nm{background:var(--bg)}
+.grid thead th{font-size:15px;color:var(--ink)}
+.grid thead th small{color:var(--mute);font-size:14px}
+.grid .tot{color:var(--ink);font-size:13px}
+.grid .cnt{color:var(--rose);font-weight:600;font-size:13px}
+.grid td.nm{font-size:17px}
+.grid td.day:hover{background:#f4f0fa}
+.grid input.sh{background:#fff;border:1.5px dashed #b4a9c8;color:var(--ink);font-size:16px;min-height:42px}
+.grid input.sh:not(:placeholder-shown){background:#efe9fb;color:var(--ink);border:1.5px solid var(--dusk);font-weight:700}
+.grid td.conf input.sh{box-shadow:0 0 0 3px #e0a800}
+.grid td.conf.hard input.sh{box-shadow:0 0 0 3px var(--rose)}
+.grid tfoot td,.grid tfoot td.nm{background:var(--card);border-top:2px solid var(--dusk);font-size:17px}
+.grid td.ok input{width:26px;height:26px;accent-color:var(--dusk)}
+.chip{color:#211833;font-size:14px;min-height:32px}
+.k1{background:#ffc9d6}.k2{background:#ddd3f2}.k3{background:#c6ece5}.k4{background:#fff0b3}
+.k5{background:#fff;border:2px solid var(--dusk);color:var(--dusk)}.k6{background:#fff;border:2px solid #8a809a;color:var(--ink)}
+.chip.pend{outline:2px dashed #211833}
+.more{margin:14px 0;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:6px 14px}
+.more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.more>*:not(summary){margin:8px 8px 10px 0}
+.chk{display:inline-flex;gap:8px;align-items:center}.chk input{width:24px;min-height:0;height:24px}
+.cov th,.cov td{border-bottom:1px solid var(--line)}
+table.lst{background:#fff;border:1.5px solid var(--line)}
+.lst th{color:var(--mute);font-size:14px}
+.box{background:#fff;border:1.5px solid var(--line)}
+.del.arm{background:var(--rose);color:#fff}
+.empty{background:#fff;border:1.5px solid var(--line)}
+.ov{background:rgba(33,24,51,.55)}
+.dlg{background:#fff;color:var(--ink)}
+.fg label{color:var(--ink);font-weight:600;font-size:15px}
+.wd label{background:var(--card);color:var(--ink)}
+.exist{background:var(--card)}
+#err,#lErr{color:var(--rose)!important;font-weight:600}
+#toast{background:var(--ink);color:#fff}
+.mute{color:var(--mute)}
+</style>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const sunday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-x.getDay())};
+const fmt=s=>{const d=parse(s);return d.getDate()+'.'+(d.getMonth()+1)};
+const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+const KINDS={vac:['חופשה','k1'],res:['מילואים','k2'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['אילוץ קבוע','k5'],other:['אחר','k6']};
+const PARTS={all:'לא זמין כל היום',am:'לא זמין בבוקר',pm:'לא זמין בערב'};
+const PSH={am:'לא בבוקר',pm:'לא בערב'};
+const today=iso(new Date());
+
+let db=null,agents=[],reqs=[],weeks={},q='',editId=null,view='week';
+let wk=addD(sunday(new Date()),7);
+let showSat=false;try{showSat=localStorage.getItem('sat')==='1'}catch(e){}
+$('#sat').checked=showSat;
+
+const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)};
+const status=m=>$('#status').textContent=m;
+const fail=e=>{console.error(e);toast(e&&e.code==='permission-denied'?'אין הרשאה — צריך להתחבר מחדש':'השמירה נכשלה, נסי שוב')};
+const aName=id=>(agents.find(a=>a.id===id)||{}).name||'(נציג שנמחק)';
+
+function matches(r,d){
+  const dow=parse(d).getDay();
+  if(r.kind==='fixed')return (r.days||[]).includes(dow)&&(!r.from||r.from<=d)&&(!r.to||d<=r.to);
+  return r.from<=d&&d<=(r.to||r.from);
+}
+function chip(r){
+  const k=KINDS[r.kind]||KINDS.other,p=r.part&&r.part!=='all'?' · '+PSH[r.part]:'';
+  return `<button type="button" class="chip ${k[1]} ${r.status==='pend'?'pend':''}" data-r="${esc(r.id)}" title="${esc(r.note||'')}">${esc(k[0])}${esc(p)}${r.note?' · '+esc(r.note):''}</button>`;
+}
+
+/* ---------- week view ---------- */
+const hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+function parseShift(t){
+  t=String(t||'').trim().replace(/[–—]/g,'-').replace(/\s+/g,'');if(!t)return null;
+  const m=t.match(/^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/);if(!m)return false;
+  const s=+m[1]*60+(+m[2]||0);let e=+m[3]*60+(+m[4]||0);
+  if(e<=s&&+m[3]<12&&e+720>s)e+=720; // 9-3 → 09:00-15:00
+  if(+m[1]>24||+m[3]>24||(+m[2]||0)>59||(+m[4]||0)>59||e<=s||e>1440)return false;
+  return {s,e,txt:hm(s)+'-'+hm(e)};
+}
+const hrs=n=>Math.round(n*100)/100;
+function renderWeek(){
+  const nd=showSat?7:6,dates=[...Array(nd)].map((_,i)=>iso(addD(wk,i))),wkId=iso(wk);
+  const end=addD(wk,6),W=weeks[wkId]||{},shifts=W.shifts||{};
+  $('#wkLbl').textContent=`שבוע ${wk.getDate()}.${wk.getMonth()+1} – ${end.getDate()}.${end.getMonth()+1}.${end.getFullYear()}`;
+  const act=agents.filter(a=>a.active!==false),sub=W.sub||{};
+  const list=act.filter(a=>!q||a.name.includes(q));
+  const cell={};let vacN=new Set();
+  for(const a of act)for(const d of dates){const m=reqs.filter(r=>r.agentId===a.id&&matches(r,d));cell[a.id+d]=m;if(m.some(r=>r.kind==='vac'))vacN.add(a.id)}
+  const sh=(a,d)=>parseShift((shifts[a]||{})[d])||null;
+  const dayN={},dayH={};let totH=0;
+  for(const d of dates){dayN[d]=0;dayH[d]=0;for(const a of act){const x=sh(a.id,d);if(x){dayN[d]++;dayH[d]+=(x.e-x.s)/60}}totH+=dayH[d]}
+  $('#days').innerHTML=dates.map((d,i)=>`<div class="dc${dayH[d]?'':' zero'}"><small>${DAYS[i]} ${fmt(d)}</small><b>${hrs(dayH[d])}</b><span>שעות</span><em>${dayN[d]} נציגים</em></div>`).join('')+`<div class="dc all"><small>כל השבוע</small><b>${hrs(totH)}</b><span>שעות</span></div>`;
+  const subN=act.filter(a=>sub[a.id]).length;
+  $('#stats').innerHTML=[[act.length,'נציגים פעילים'],[hrs(totH),'שעות בסידור השבוע'],[subN+' / '+act.length,'שלחו אילוצים'],[vacN.size,'בחופשה השבוע']].map(([b,t])=>`<div class="stat"><b>${esc(b)}</b><span>${t}</span></div>`).join('');
+  const miss=act.filter(a=>!sub[a.id]);
+  $('#miss').innerHTML=!act.length?'':miss.length?`<b>עוד לא קיבלת אילוצים מ-${miss.length} נציגים</b> <span class="mute">— כשמישהו שולח, לוחצים על השם שלו</span><div class="names">${miss.map(a=>`<button type="button" data-sub="${esc(a.id)}">${esc(a.name)}</button>`).join('')}</div>`:'<b>קיבלת אילוצים מכל הנציגים לשבוע הזה ✓</b>';
+  const fu=W.future||{},fk=Object.keys(fu).filter(id=>fu[id]);$('#fut').hidden=!fk.length;
+  $('#fut').innerHTML=`<b>בקשות עתידיות — צריך להזין למערכת (${fk.length}):</b>`+fk.map(id=>`<div class="fut-row"><span><b>${esc(aName(id))}:</b> ${esc(fu[id])}</span><button type="button" class="pri" data-fin="${esc(id)}">הזנה</button><button type="button" data-fdone="${esc(id)}">טופל</button></div>`).join('');
+  if(!act.length){$('#days').innerHTML='';$('#gridBox').innerHTML='<div class="empty"><h2>עוד אין נציגים במערכת</h2><p class="mute">התחילי בהוספת רשימת הנציגים — אפשר להדביק את כל השמות בבת אחת.</p><a href="#agents"><button class="pri" type="button">להוספת נציגים</button></a></div>';$('#covBox').innerHTML='';return}
+  const ae=document.activeElement,keep=ae&&ae.classList&&ae.classList.contains('sh')?{a:ae.dataset.sa,d:ae.dataset.sd,v:ae.value,p:ae.selectionStart}:null;
+  const head=`<tr><th class="nm">נציג</th><th>קיבלתי<br>אילוצים</th>${dates.map((d,i)=>{const n=act.filter(a=>cell[a.id+d].some(r=>(r.part||'all')==='all')).length;return `<th><b>${DAYS[i]}</b><small>${fmt(d)}</small><span class="tot">${dayN[d]} נציגים · ${hrs(dayH[d])} שע׳</span>${n?`<span class="cnt">${n} לא זמינים</span>`:''}</th>`}).join('')}<th>שעות בשבוע</th></tr>`;
+  const wn=W.notes||{};
+  const body=list.map(a=>{let wh=0;const tds=dates.map(d=>{const raw=(shifts[a.id]||{})[d]||'',x=parseShift(raw),c=cell[a.id+d];if(x)wh+=(x.e-x.s)/60;
+      const conf=x&&c.length?(c.some(r=>(r.part||'all')==='all')?' conf hard':' conf'):'';
+      return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}</td>`}).join('');
+    return `<tr><td class="nm">${esc(a.name)}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${wh?hrs(wh):''}</td></tr>`}).join('');
+  $('#gridBox').innerHTML=`<table class="grid"><thead>${head}</thead><tbody>${body||`<tr><td colspan="10" class="mute">אין נציג בשם הזה</td></tr>`}</tbody><tfoot><tr><td class="nm">סה״כ שעות</td><td></td>${dates.map(d=>`<td style="text-align:center">${hrs(dayH[d])}<br><small style="font-weight:400">${dayN[d]} נציגים</small></td>`).join('')}<td style="text-align:center">${hrs(totH)}</td></tr></tfoot></table>`;
+  if(keep){const el=document.querySelector(`input.sh[data-sa="${CSS.escape(keep.a)}"][data-sd="${keep.d}"]`);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.p,keep.p)}catch(x){}}}
+  // coverage by hour
+  let lo=24*60,hi=0;for(const d of dates)for(const a of act){const x=sh(a.id,d);if(x){lo=Math.min(lo,x.s);hi=Math.max(hi,x.e)}}
+  if(hi<=lo){$('#covBox').innerHTML='<p class="mute">כשיוזנו משמרות, תופיע כאן טבלה של כמה נציגים עובדים בכל שעה.</p>';return}
+  const rows=[];let mx=1;
+  for(let h=Math.floor(lo/60);h*60<hi;h++){const r=dates.map(d=>act.filter(a=>{const x=sh(a.id,d);return x&&x.s<(h+1)*60&&x.e>h*60}).length);mx=Math.max(mx,...r);rows.push([h,r])}
+  $('#covBox').innerHTML=`<table class="cov"><thead><tr><th>שעה</th>${dates.map((d,i)=>`<th>${DAYS[i]}</th>`).join('')}</tr></thead><tbody>${rows.map(([h,r])=>`<tr><td>${pad(h)}:00–${pad(h+1)}:00</td>${r.map(n=>`<td><span style="background:rgba(194,24,91,${n?(.12+.8*n/mx).toFixed(2):0});color:${n/mx>.55?'#fff':'#2a1d3a'}">${n||'–'}</span></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+$('#legend').innerHTML=Object.values(KINDS).map(k=>`<span class="chip ${k[1]}">${k[0]}</span>`).join('');
+
+async function toggleSub(id){
+  const wkId=iso(wk),on=((weeks[wkId]||{}).sub||{})[id];
+  try{await db.doc('weeks/'+wkId).set({sub:{[id]:on?firebase.firestore.FieldValue.delete():true}},{merge:true})}catch(e){fail(e)}
+}
+$('#v-week').addEventListener('click',e=>{
+  const s=e.target.closest('[data-sub]');if(s){toggleSub(s.dataset.sub);return}
+  const fi=e.target.closest('[data-fin]');if(fi){const id=fi.dataset.fin;openForm(null,{agentId:id,kind:'vac',from:today,note:((weeks[iso(wk)]||{}).future||{})[id]||''});return}
+  const fd=e.target.closest('[data-fdone]');if(fd){db.doc('weeks/'+iso(wk)).set({future:{[fd.dataset.fdone]:firebase.firestore.FieldValue.delete()}},{merge:true}).catch(fail);return}
+  const c=e.target.closest('[data-r]');if(c){openForm(reqs.find(r=>r.id===c.dataset.r));return}
+  if(e.target.closest('input.sh'))return;
+  const td=e.target.closest('td.day');if(td)openForm(null,{agentId:td.dataset.a,from:td.dataset.d,to:td.dataset.d,kind:'week'});
+});
+$('#v-week').addEventListener('change',async e=>{
+  const i=e.target.closest('input.sh');if(!i)return;
+  const x=parseShift(i.value);
+  if(x===false){i.classList.add('bad');toast('לא הבנתי את השעות — כותבים למשל 9-15 או 9:30-17');return}
+  i.classList.remove('bad');const v=x?x.txt:'';i.value=v;
+  const cur=((weeks[iso(wk)]||{}).shifts||{})[i.dataset.sa]||{};if((cur[i.dataset.sd]||'')===v)return;
+  const FV=firebase.firestore.FieldValue;
+  try{await db.doc('weeks/'+iso(wk)).set({shifts:{[i.dataset.sa]:{[i.dataset.sd]:v||FV.delete()}}},{merge:true})}catch(x){fail(x)}
+});
+$('#v-week').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('sh'))e.target.blur()});
+$('#copyS').onclick=async()=>{
+  const nd=showSat?7:6,dates=[...Array(nd)].map((_,i)=>iso(addD(wk,i))),sh=(weeks[iso(wk)]||{}).shifts||{};
+  const act=agents.filter(a=>a.active!==false);
+  const out=dates.map((d,i)=>{const l=act.map(a=>{const x=parseShift((sh[a.id]||{})[d]);return x?{n:a.name,x}:null}).filter(Boolean).sort((p,q)=>p.x.s-q.x.s);
+    return l.length?`*${DAYS[i]} ${fmt(d)}* (${l.length} נציגים)\n`+l.map(o=>`${o.n}: ${hm(o.x.s)}–${hm(o.x.e)}`).join('\n'):''}).filter(Boolean);
+  const txt='סידור עבודה — '+$('#wkLbl').textContent+'\n\n'+(out.join('\n\n')||'אין משמרות בסידור');
+  try{await navigator.clipboard.writeText(txt);toast('הסידור הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}
+};
+$('#prev').onclick=()=>{wk=addD(wk,-7);renderWeek()};
+$('#next').onclick=()=>{wk=addD(wk,7);renderWeek()};
+$('#thisWk').onclick=()=>{wk=sunday(new Date());renderWeek()};
+$('#helpX').onclick=()=>{$('#help').hidden=true;try{localStorage.setItem('help','0')}catch(x){}};
+try{if(localStorage.getItem('help')==='0')$('#help').hidden=true}catch(x){}
+$('#q').oninput=e=>{q=e.target.value.trim();renderWeek()};
+$('#sat').onchange=e=>{showSat=e.target.checked;try{localStorage.setItem('sat',showSat?'1':'0')}catch(x){}renderWeek()};
+$('#addW').onclick=()=>openForm(null,{from:iso(wk),to:iso(wk),kind:'week'});
+$('#copy').onclick=async()=>{
+  const nd=showSat?7:6,dates=[...Array(nd)].map((_,i)=>iso(addD(wk,i)));
+  const lines=agents.filter(a=>a.active!==false).map(a=>{
+    const parts=dates.map((d,i)=>{const m=reqs.filter(r=>r.agentId===a.id&&matches(r,d));return m.length?`${DAYS[i]} ${fmt(d)}: `+m.map(r=>(KINDS[r.kind]||KINDS.other)[0]+(r.part&&r.part!=='all'?' '+PSH[r.part]:'')+(r.note?' ('+r.note+')':'')+(r.status==='pend'?' [ממתין]':'')).join(', '):''}).filter(Boolean);
+    return parts.length?a.name+' — '+parts.join(' | '):''}).filter(Boolean);
+  const txt=$('#wkLbl').textContent+'\n\n'+(lines.join('\n')||'אין אילוצים');
+  try{await navigator.clipboard.writeText(txt);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}
+};
+
+/* ---------- requests view ---------- */
+function renderReqs(){
+  const fa=$('#fA').value,fk=$('#fK').value,past=$('#fP').checked;
+  const list=reqs.filter(r=>(!fa||r.agentId===fa)&&(!fk||r.kind===fk)&&(past||r.kind==='fixed'&&!r.to||(r.to||r.from)>=today))
+    .sort((a,b)=>(a.from||'').localeCompare(b.from||''));
+  if(!list.length){$('#reqBox').innerHTML='<div class="empty mute">אין בקשות להצגה. כל חופשה או אילוץ שאושר מראש — מוסיפים כאן, והוא יופיע אוטומטית בשבוע הרלוונטי.</div>';return}
+  $('#reqBox').innerHTML=`<table class="lst stack"><thead><tr><th>נציג</th><th>סוג</th><th>תאריכים</th><th>מתי</th><th>סטטוס</th><th>הערה</th><th></th></tr></thead><tbody>${list.map(r=>{
+    const k=KINDS[r.kind]||KINDS.other;
+    const dt=r.kind==='fixed'?`כל ${(r.days||[]).map(i=>DAYS[i]).join(', ')}${r.to?' עד '+fmt(r.to):''}`:(r.to&&r.to!==r.from?fmt(r.from)+' – '+fmt(r.to):fmt(r.from));
+    return `<tr><td><b>${esc(aName(r.agentId))}</b></td><td><span class="chip ${k[1]}" style="display:inline-block;width:auto;margin:0">${k[0]}</span></td><td class="dt">${esc(dt)}</td><td>${PARTS[r.part]||PARTS.all}</td><td>${r.status==='pend'?'ממתין':'מאושר'}</td><td>${esc(r.note||'')}</td><td class="act"><button type="button" data-ed="${esc(r.id)}">עריכה</button> <button type="button" class="del" data-del="${esc(r.id)}">מחיקה</button></td></tr>`}).join('')}</tbody></table>`;
+}
+function armDel(btn,go){if(btn.classList.contains('arm')){go();return}btn.classList.add('arm');btn.textContent='בטוח? מחקי';setTimeout(()=>{btn.classList.remove('arm');btn.textContent='מחיקה'},3000)}
+$('#reqBox').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-ed]');if(ed){openForm(reqs.find(r=>r.id===ed.dataset.ed));return}
+  const d=e.target.closest('[data-del]');if(d)armDel(d,async()=>{try{await db.doc('reqs/'+d.dataset.del).delete();toast('נמחק')}catch(x){fail(x)}});
+});
+['#fA','#fK','#fP'].forEach(s=>$(s).onchange=renderReqs);
+$('#fK').innerHTML+=Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+$('#addR').onclick=()=>openForm(null,{from:today,to:today,kind:'vac'});
+
+/* ---------- agents view ---------- */
+function renderAgents(){
+  const on=agents.filter(a=>a.active!==false),off=agents.filter(a=>a.active===false);
+  const row=a=>{const n=reqs.filter(r=>r.agentId===a.id&&(r.kind==='fixed'&&!r.to||(r.to||r.from)>=today)).length;
+    return `<div class="arow"><input value="${esc(a.name)}" data-ren="${esc(a.id)}" aria-label="שם הנציג"><small>${n} בקשות פתוחות</small><button type="button" data-act="${esc(a.id)}">${a.active===false?'החזרה לפעילים':'לא פעיל'}</button></div>`};
+  $('#agH').textContent=`נציגים פעילים (${on.length})`;
+  $('#agList').innerHTML=on.map(row).join('')||'<p class="mute">עוד אין נציגים.</p>';
+  $('#agOff').innerHTML=off.map(row).join('')||'<p class="mute">אין.</p>';
+}
+$('#v-agents').addEventListener('change',async e=>{const i=e.target.closest('[data-ren]');if(!i)return;const v=i.value.trim();if(!v)return;try{await db.doc('agents/'+i.dataset.ren).update({name:v});toast('השם עודכן')}catch(x){fail(x)}});
+$('#v-agents').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=agents.find(x=>x.id===b.dataset.act);try{await db.doc('agents/'+a.id).update({active:a.active===false})}catch(x){fail(x)}});
+$('#bulkAdd').onclick=async()=>{
+  if(!db)return toast('אין חיבור למאגר');
+  const have=new Set(agents.map(a=>a.name));
+  const names=[...new Set($('#bulk').value.split('\n').map(s=>s.trim()).filter(Boolean))].filter(n=>!have.has(n));
+  if(!names.length)return toast('אין שמות חדשים להוספה');
+  try{for(const n of names)await db.collection('agents').add({name:n,active:true,created:Date.now()});$('#bulk').value='';toast(`נוספו ${names.length} נציגים`)}catch(x){fail(x)}
+};
+
+/* ---------- form ---------- */
+$('#iK').innerHTML=Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+$('#iP').innerHTML=Object.entries(PARTS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+$('#iW').innerHTML=DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}">${d}</label>`).join('');
+function syncKind(){const f=$('#iK').value==='fixed';$('#wdBox').hidden=!f;$('#toL').textContent=f?'עד תאריך (ריק = ללא סוף)':'עד תאריך'}
+function showExist(){
+  const a=$('#iA').value,list=reqs.filter(r=>r.agentId===a&&r.id!==editId&&(r.kind==='fixed'&&!r.to||(r.to||r.from)>=today)).sort((x,y)=>x.from.localeCompare(y.from));
+  const box=$('#exist');box.hidden=!list.length;
+  box.innerHTML='<b>בקשות פתוחות של הנציג:</b><br>'+list.map(r=>esc((KINDS[r.kind]||KINDS.other)[0]+' · '+(r.kind==='fixed'?'כל '+(r.days||[]).map(i=>DAYS[i]).join(', '):fmt(r.from)+(r.to&&r.to!==r.from?' – '+fmt(r.to):''))+(r.note?' · '+r.note:''))).join('<br>');
+}
+$('#iK').onchange=syncKind;$('#iA').onchange=showExist;
+function openForm(r,pre){
+  if(!agents.some(a=>a.active!==false)&&!r){location.hash='agents';return toast('קודם מוסיפים נציגים')}
+  editId=r?r.id:null;const v=r||pre||{};
+  $('#fH').textContent=r?'עריכת בקשה':'אילוץ / בקשה חדשה';
+  $('#iA').innerHTML='<option value="">בחרי נציג</option>'+agents.filter(a=>a.active!==false||a.id===v.agentId).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  $('#iA').value=v.agentId||'';$('#iK').value=v.kind||'week';$('#iS').value=v.status||'ok';
+  $('#iF').value=v.from||today;$('#iT').value=v.to||'';$('#iP').value=v.part||'all';$('#iN').value=v.note||'';
+  document.querySelectorAll('#iW input').forEach(c=>c.checked=(v.days||[]).includes(+c.value));
+  $('#fDel').hidden=!r;$('#fDel').classList.remove('arm');$('#fDel').textContent='מחיקה';$('#err').textContent='';
+  syncKind();showExist();$('#ov').hidden=false;$('#iA').focus();
+}
+const close=()=>{$('#ov').hidden=true;editId=null};
+$('#cancel').onclick=close;
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)close()});
+$('#fDel').onclick=()=>armDel($('#fDel'),async()=>{try{await db.doc('reqs/'+editId).delete();close();toast('נמחק')}catch(x){fail(x)}});
+$('#frm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db)return toast('אין חיבור למאגר');
+  const kind=$('#iK').value,from=$('#iF').value;let to=$('#iT').value;
+  const days=[...document.querySelectorAll('#iW input:checked')].map(c=>+c.value);
+  if(!$('#iA').value)return $('#err').textContent='בחרי נציג';
+  if(!from)return $('#err').textContent='חסר תאריך התחלה';
+  if(kind==='fixed'&&!days.length)return $('#err').textContent='באילוץ קבוע צריך לבחור לפחות יום אחד';
+  if(kind!=='fixed'&&!to)to=from;
+  if(to&&to<from)return $('#err').textContent='תאריך הסיום לפני תאריך ההתחלה';
+  const data={agentId:$('#iA').value,kind,from,to,days:kind==='fixed'?days:[],part:$('#iP').value,status:$('#iS').value,note:$('#iN').value.trim(),updated:Date.now()};
+  try{if(editId)await db.doc('reqs/'+editId).set(data);else await db.collection('reqs').add({...data,created:Date.now()});close();toast('נשמר')}catch(x){fail(x)}
+});
+
+/* ---------- routing + data ---------- */
+function route(){
+  view=['week','requests','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'week';
+  document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+view);
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
+}
+function render(){
+  const fa=$('#fA').value;
+  $('#fA').innerHTML='<option value="">כל הנציגים</option>'+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');$('#fA').value=fa;
+  renderWeek();renderReqs();renderAgents();
+}
+addEventListener('hashchange',route);route();render();
+
+/* ===== פרטי החיבור ל-Firebase — להדביק כאן ===== */
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyBbrA1ZphSOd6VhCjZhWuLWtjhF9J_GLW0",
+  authDomain:"sidore-b6c49.firebaseapp.com",
+  projectId:"sidore-b6c49",
+  storageBucket:"sidore-b6c49.firebasestorage.app",
+  messagingSenderId:"339377944308",
+  appId:"1:339377944308:web:f6c960149b875544f910a1"
+};
+if(!window.firebase||!FIREBASE_CONFIG.apiKey){status('חסרים פרטי החיבור ל-Firebase בקובץ.')}
+else{
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const auth=firebase.auth();let subs=[],t=null;
+  const err=e=>{clearTimeout(t);status(e&&e.code==='permission-denied'?'אין הרשאה לנתונים.':'החיבור לנתונים נקטע. רענני את הדף.');console.error(e)};
+  $('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lErr').textContent='';
+    try{await auth.signInWithEmailAndPassword($('#lE').value.trim(),$('#lP').value)}
+    catch(x){$('#lErr').textContent=/wrong-password|invalid-credential|user-not-found|invalid-email/.test(x.code||'')?'אימייל או סיסמה לא נכונים':'הכניסה נכשלה, נסי שוב'}});
+  $('#logout').onclick=()=>auth.signOut();
+  auth.onAuthStateChanged(u=>{
+    subs.forEach(f=>f());subs=[];
+    $('#ovL').hidden=!!u;$('#logout').hidden=!u;
+    if(!u){db=null;agents=[];reqs=[];weeks={};render();status('');return}
+    db=firebase.firestore();status('טוען נתונים…');
+    t=setTimeout(()=>status('הנתונים עדיין לא נטענו — בדקי את החיבור לאינטרנט'),10000);
+    const seen=new Set(),ready=k=>{seen.add(k);if(seen.size===3){clearTimeout(t);status('')}};
+    subs.push(db.collection('agents').onSnapshot(s=>{agents=s.docs.map(d=>({id:d.id,...d.data()})).filter(a=>a.name).sort((a,b)=>String(a.name).localeCompare(String(b.name),'he'));if(!s.metadata.fromCache)ready('a');render()},err));
+    subs.push(db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(d=>({id:d.id,...d.data()})).filter(r=>r.from);if(!s.metadata.fromCache)ready('r');render()},err));
+    subs.push(db.collection('weeks').onSnapshot(s=>{weeks={};s.docs.forEach(d=>weeks[d.id]=d.data());if(!s.metadata.fromCache)ready('w');renderWeek()},err));
+  });
+}
+}
+</script>
+</body>
+</html>
