@@ -126,14 +126,15 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
   <div class="days" id="days"></div>
   <div class="tools">
     <button class="pri" id="addW">+ הוספת אילוץ</button>
-    <button id="copyS">העתקת הסידור לוואטסאפ</button>
+    <button class="pri" id="img">תמונת סידור לנציגים</button>
+    <button id="copyS">העתקת הסידור כטקסט</button>
     <input id="q" placeholder="חיפוש נציג לפי שם">
   </div>
   <div class="miss" id="miss"></div>
   <div class="miss" id="fut" hidden></div>
   <div class="stats" id="stats" hidden></div>
   <h2>הסידור — שעות לכל נציג</h2>
-  <p class="tip">כותבים שעות בתיבה הלבנה (למשל <b>9-15</b>). <span class="sw y"></span> מסגרת צהובה = לנציג יש אילוץ באותו יום. <span class="sw r"></span> מסגרת אדומה = הוא ביקש לא לעבוד כל היום.</p>
+  <p class="tip">כותבים שעות בתיבה הלבנה (למשל <b><bdi dir="ltr">9-15</bdi></b>, ומשמרת מפוצלת: <b><bdi dir="ltr">9-15/17-19</bdi></b>). <span class="sw y"></span> מסגרת צהובה = לנציג יש אילוץ באותו יום. <span class="sw r"></span> מסגרת אדומה = הוא ביקש לא לעבוד כל היום.</p>
   <div class="scroll" id="gridBox"></div>
   <div class="legend" id="legend"></div>
   <details class="more"><summary>אפשרויות נוספות</summary>
@@ -235,6 +236,12 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
   <div id="lErr" style="color:var(--rose);font-size:14px;min-height:1.2em;margin-top:8px"></div>
   <button class="pri" type="submit" style="width:100%;margin-top:8px">כניסה</button>
 </form></div>
+<div class="ov" id="ovP" hidden><div class="dlg" style="width:min(760px,100%)">
+  <h2 style="margin-top:0">תמונת הסידור לנציגים</h2>
+  <p class="mute" style="margin-top:0">כך זה ייראה. אפשר לשתף ישר לוואטסאפ, או לשמור לטלפון ולשלוח משם.</p>
+  <div style="max-height:55vh;overflow:auto;border:1.5px solid var(--line);border-radius:12px"><img id="pImg" alt="תמונת הסידור" style="width:100%;display:block"></div>
+  <div class="btns"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" type="button" id="pShare">שיתוף לוואטסאפ</button><button type="button" id="pSave">שמירה לטלפון</button></div><button type="button" id="pX">סגירה</button></div>
+</div></div>
 <div id="toast" hidden></div>
 
 <style>
@@ -292,6 +299,7 @@ table.grid{min-width:820px}
 .grid td.ok input{width:26px;height:26px;accent-color:var(--dusk)}
 .chip{color:#211833;font-size:14px;min-height:32px}
 .k1{background:#ffc9d6}.k2{background:#ddd3f2}.k3{background:#c6ece5}.k4{background:#fff0b3}
+.k7{background:#cfe0f5}.k8{background:#ecd9c6}
 .k5{background:#fff;border:2px solid var(--dusk);color:var(--dusk)}.k6{background:#fff;border:2px solid #8a809a;color:var(--ink)}
 .chip.pend{outline:2px dashed #211833}
 .more{margin:14px 0;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:6px 14px}
@@ -324,7 +332,7 @@ const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const sunday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-x.getDay())};
 const fmt=s=>{const d=parse(s);return d.getDate()+'.'+(d.getMonth()+1)};
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
-const KINDS={vac:['חופשה','k1'],res:['מילואים','k2'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['אילוץ קבוע','k5'],other:['אחר','k6']};
+const KINDS={vac:['חופשה','k1'],sick:['מחלה','k7'],mat:['חל"ד','k8'],res:['מילואים / צבא','k2'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['אילוץ קבוע','k5'],other:['אחר','k6']};
 const PARTS={all:'לא זמין כל היום',am:'לא זמין בבוקר',pm:'לא זמין בערב'};
 const PSH={am:'לא בבוקר',pm:'לא בערב'};
 const today=iso(new Date());
@@ -351,13 +359,22 @@ function chip(r){
 
 /* ---------- week view ---------- */
 const hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
-function parseShift(t){
-  t=String(t||'').trim().replace(/[–—]/g,'-').replace(/\s+/g,'');if(!t)return null;
-  const m=t.match(/^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/);if(!m)return false;
+const cm=m=>Math.floor(m/60)+(m%60?':'+pad(m%60):'');
+function parseSeg(t){
+  const m=t.match(/^(\d{1,2})(?:[:.](\d{2}))?-(\d{1,2})(?:[:.](\d{2}))?$/);if(!m)return null;
+  if(+m[1]>24||+m[3]>24||(+m[2]||0)>59||(+m[4]||0)>59)return null;
   const s=+m[1]*60+(+m[2]||0);let e=+m[3]*60+(+m[4]||0);
   if(e<=s&&+m[3]<12&&e+720>s)e+=720; // 9-3 → 09:00-15:00
-  if(+m[1]>24||+m[3]>24||(+m[2]||0)>59||(+m[4]||0)>59||e<=s||e>1440)return false;
-  return {s,e,txt:hm(s)+'-'+hm(e)};
+  return e>s&&e<=1440?{s,e}:null;
+}
+function parseShift(t){
+  t=String(t||'').trim().replace(/[–—]/g,'-').replace(/\s+/g,'');if(!t)return null;
+  const parts=t.split(/[\/,+&]|ו(?=\d)/).filter(Boolean),segs=[];
+  for(const p of parts){const g=parseSeg(p);if(!g)return false;segs.push(g)}
+  segs.sort((x,y)=>x.s-y.s);
+  for(let i=1;i<segs.length;i++)if(segs[i].s<segs[i-1].e)return false;
+  const mins=segs.reduce((n,g)=>n+g.e-g.s,0);
+  return {segs,s:segs[0].s,e:segs[segs.length-1].e,mins,txt:segs.map(g=>cm(g.s)+'-'+cm(g.e)).join('/')};
 }
 const hrs=n=>Math.round(n*100)/100;
 function renderWeek(){
@@ -370,7 +387,7 @@ function renderWeek(){
   for(const a of act)for(const d of dates){const m=reqs.filter(r=>r.agentId===a.id&&matches(r,d));cell[a.id+d]=m;if(m.some(r=>r.kind==='vac'))vacN.add(a.id)}
   const sh=(a,d)=>parseShift((shifts[a]||{})[d])||null;
   const dayN={},dayH={};let totH=0;
-  for(const d of dates){dayN[d]=0;dayH[d]=0;for(const a of act){const x=sh(a.id,d);if(x){dayN[d]++;dayH[d]+=(x.e-x.s)/60}}totH+=dayH[d]}
+  for(const d of dates){dayN[d]=0;dayH[d]=0;for(const a of act){const x=sh(a.id,d);if(x){dayN[d]++;dayH[d]+=x.mins/60}}totH+=dayH[d]}
   $('#days').innerHTML=dates.map((d,i)=>`<div class="dc${dayH[d]?'':' zero'}"><small>${DAYS[i]} ${fmt(d)}</small><b>${hrs(dayH[d])}</b><span>שעות</span><em>${dayN[d]} נציגים</em></div>`).join('')+`<div class="dc all"><small>כל השבוע</small><b>${hrs(totH)}</b><span>שעות</span></div>`;
   const subN=act.filter(a=>sub[a.id]).length;
   $('#stats').innerHTML=[[act.length,'נציגים פעילים'],[hrs(totH),'שעות בסידור השבוע'],[subN+' / '+act.length,'שלחו אילוצים'],[vacN.size,'בחופשה השבוע']].map(([b,t])=>`<div class="stat"><b>${esc(b)}</b><span>${t}</span></div>`).join('');
@@ -382,7 +399,7 @@ function renderWeek(){
   const ae=document.activeElement,keep=ae&&ae.classList&&ae.classList.contains('sh')?{a:ae.dataset.sa,d:ae.dataset.sd,v:ae.value,p:ae.selectionStart}:null;
   const head=`<tr><th class="nm">נציג</th><th>קיבלתי<br>אילוצים</th>${dates.map((d,i)=>{const n=act.filter(a=>cell[a.id+d].some(r=>(r.part||'all')==='all')).length;return `<th><b>${DAYS[i]}</b><small>${fmt(d)}</small><span class="tot">${dayN[d]} נציגים · ${hrs(dayH[d])} שע׳</span>${n?`<span class="cnt">${n} לא זמינים</span>`:''}</th>`}).join('')}<th>שעות בשבוע</th></tr>`;
   const wn=W.notes||{};
-  const body=list.map(a=>{let wh=0;const tds=dates.map(d=>{const raw=(shifts[a.id]||{})[d]||'',x=parseShift(raw),c=cell[a.id+d];if(x)wh+=(x.e-x.s)/60;
+  const body=list.map(a=>{let wh=0;const tds=dates.map(d=>{const raw=(shifts[a.id]||{})[d]||'',x=parseShift(raw),c=cell[a.id+d];if(x)wh+=x.mins/60;
       const conf=x&&c.length?(c.some(r=>(r.part||'all')==='all')?' conf hard':' conf'):'';
       return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}</td>`}).join('');
     return `<tr><td class="nm">${esc(a.name)}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${wh?hrs(wh):''}</td></tr>`}).join('');
@@ -392,7 +409,7 @@ function renderWeek(){
   let lo=24*60,hi=0;for(const d of dates)for(const a of act){const x=sh(a.id,d);if(x){lo=Math.min(lo,x.s);hi=Math.max(hi,x.e)}}
   if(hi<=lo){$('#covBox').innerHTML='<p class="mute">כשיוזנו משמרות, תופיע כאן טבלה של כמה נציגים עובדים בכל שעה.</p>';return}
   const rows=[];let mx=1;
-  for(let h=Math.floor(lo/60);h*60<hi;h++){const r=dates.map(d=>act.filter(a=>{const x=sh(a.id,d);return x&&x.s<(h+1)*60&&x.e>h*60}).length);mx=Math.max(mx,...r);rows.push([h,r])}
+  for(let h=Math.floor(lo/60);h*60<hi;h++){const r=dates.map(d=>act.filter(a=>{const x=sh(a.id,d);return x&&x.segs.some(g=>g.s<(h+1)*60&&g.e>h*60)}).length);mx=Math.max(mx,...r);rows.push([h,r])}
   $('#covBox').innerHTML=`<table class="cov"><thead><tr><th>שעה</th>${dates.map((d,i)=>`<th>${DAYS[i]}</th>`).join('')}</tr></thead><tbody>${rows.map(([h,r])=>`<tr><td>${pad(h)}:00–${pad(h+1)}:00</td>${r.map(n=>`<td><span style="background:rgba(194,24,91,${n?(.12+.8*n/mx).toFixed(2):0});color:${n/mx>.55?'#fff':'#2a1d3a'}">${n||'–'}</span></td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 $('#legend').innerHTML=Object.values(KINDS).map(k=>`<span class="chip ${k[1]}">${k[0]}</span>`).join('');
@@ -412,7 +429,7 @@ $('#v-week').addEventListener('click',e=>{
 $('#v-week').addEventListener('change',async e=>{
   const i=e.target.closest('input.sh');if(!i)return;
   const x=parseShift(i.value);
-  if(x===false){i.classList.add('bad');toast('לא הבנתי את השעות — כותבים למשל 9-15 או 9:30-17');return}
+  if(x===false){i.classList.add('bad');toast('לא הבנתי את השעות — כותבים למשל 9-15, או משמרת מפוצלת 9-15/17-19');return}
   i.classList.remove('bad');const v=x?x.txt:'';i.value=v;
   const cur=((weeks[iso(wk)]||{}).shifts||{})[i.dataset.sa]||{};if((cur[i.dataset.sd]||'')===v)return;
   const FV=firebase.firestore.FieldValue;
@@ -423,7 +440,7 @@ $('#copyS').onclick=async()=>{
   const nd=showSat?7:6,dates=[...Array(nd)].map((_,i)=>iso(addD(wk,i))),sh=(weeks[iso(wk)]||{}).shifts||{};
   const act=agents.filter(a=>a.active!==false);
   const out=dates.map((d,i)=>{const l=act.map(a=>{const x=parseShift((sh[a.id]||{})[d]);return x?{n:a.name,x}:null}).filter(Boolean).sort((p,q)=>p.x.s-q.x.s);
-    return l.length?`*${DAYS[i]} ${fmt(d)}* (${l.length} נציגים)\n`+l.map(o=>`${o.n}: ${hm(o.x.s)}–${hm(o.x.e)}`).join('\n'):''}).filter(Boolean);
+    return l.length?`*${DAYS[i]} ${fmt(d)}* (${l.length} נציגים)\n`+l.map(o=>`${o.n}: ${o.x.txt.replace(/\//g,' + ')}`).join('\n'):''}).filter(Boolean);
   const txt='סידור עבודה — '+$('#wkLbl').textContent+'\n\n'+(out.join('\n\n')||'אין משמרות בסידור');
   try{await navigator.clipboard.writeText(txt);toast('הסידור הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}
 };
@@ -522,6 +539,60 @@ $('#frm').addEventListener('submit',async e=>{
   const data={agentId:$('#iA').value,kind,from,to,days:kind==='fixed'?days:[],part:$('#iP').value,status:$('#iS').value,note:$('#iN').value.trim(),updated:Date.now()};
   try{if(editId)await db.doc('reqs/'+editId).set(data);else await db.collection('reqs').add({...data,created:Date.now()});close();toast('נשמר')}catch(x){fail(x)}
 });
+
+
+/* ---------- schedule image for agents ---------- */
+let pBlob=null,pName='';
+function rr(x,X,Y,w,h,r){x.beginPath();if(x.roundRect)x.roundRect(X,Y,w,h,r);else x.rect(X,Y,w,h)}
+async function buildImg(){
+  const nd=showSat?7:6,dates=[...Array(nd)].map((_,i)=>iso(addD(wk,i))),sh=(weeks[iso(wk)]||{}).shifts||{};
+  const act=agents.filter(a=>a.active!==false&&dates.some(d=>parseShift((sh[a.id]||{})[d])));
+  if(!act.length){toast('עוד אין משמרות בשבוע הזה');return null}
+  try{await Promise.all([document.fonts.load('800 40px Heebo'),document.fonts.load('700 20px Heebo'),document.fonts.load('400 20px Heebo')])}catch(e){}
+  const F=(w,z)=>`${w} ${z}px Heebo, Arial, sans-serif`;
+  const S=2,pad=36,nameW=230,colW=150,rowH=46,headH=170,dayH=66,footH=140;
+  const W=pad*2+nameW+colW*nd,H=headH+dayH+rowH*(act.length+1)+12+footH;
+  const c=document.createElement('canvas');c.width=W*S;c.height=H*S;const x=c.getContext('2d');x.scale(S,S);x.direction='rtl';
+  x.fillStyle='#fbfaff';x.fillRect(0,0,W,H);
+  const g=x.createLinearGradient(W,0,0,0);g.addColorStop(0,'#6b4fa3');g.addColorStop(1,'#c2185b');x.fillStyle=g;x.fillRect(0,0,W,headH-28);
+  x.fillStyle='rgba(255,255,255,.12)';x.beginPath();x.arc(90,30,110,0,7);x.fill();x.beginPath();x.arc(200,150,60,0,7);x.fill();
+  x.fillStyle='#fff';x.textAlign='right';x.font=F(800,46);x.fillText('סידור עבודה',W-pad,68);
+  x.font=F(400,24);x.fillText($('#wkLbl').textContent,W-pad,108);
+  const colX=i=>W-pad-nameW-colW*(i+1);let y=headH;
+  x.fillStyle='#fff';rr(x,pad,y-14,W-pad*2,dayH,14);x.fill();x.strokeStyle='#ddd6ea';x.lineWidth=1.5;x.stroke();
+  x.textAlign='right';x.fillStyle='#211833';x.font=F(700,20);x.fillText('נציג/ה',W-pad-16,y+26);
+  dates.forEach((d,i)=>{const cx=colX(i)+colW/2;x.textAlign='center';x.fillStyle='#211833';x.font=F(700,21);x.fillText(DAYS[i],cx,y+14);x.font=F(400,16);x.fillStyle='#5a5069';x.fillText(fmt(d),cx,y+38)});
+  y+=dayH;
+  act.forEach((a,r)=>{
+    if(r%2===0){x.fillStyle='#f1edf8';rr(x,pad,y,W-pad*2,rowH,10);x.fill()}
+    x.fillStyle='#211833';x.font=F(600,19);x.textAlign='right';x.fillText(a.name,W-pad-16,y+rowH/2+7);
+    dates.forEach((d,i)=>{const p=parseShift((sh[a.id]||{})[d]);if(!p)return;const cx=colX(i);
+      x.fillStyle=p.s>=12*60?'#ffd6e2':'#ddd3f2';rr(x,cx+8,y+7,colW-16,rowH-14,15);x.fill();
+      x.fillStyle='#211833';x.font=F(700,p.segs.length>1?15:19);x.textAlign='center';x.direction='ltr';
+      x.fillText(p.txt.replace(/\//g,' + '),cx+colW/2,y+rowH/2+6);x.direction='rtl'});
+    y+=rowH});
+  y+=6;x.fillStyle='#6b4fa3';rr(x,pad,y,W-pad*2,rowH,12);x.fill();
+  x.fillStyle='#fff';x.font=F(700,19);x.textAlign='right';x.fillText('נציגים במשמרת',W-pad-16,y+rowH/2+7);
+  dates.forEach((d,i)=>{const n=act.filter(a=>parseShift((sh[a.id]||{})[d])).length;x.textAlign='center';x.font=F(800,21);x.fillText(String(n),colX(i)+colW/2,y+rowH/2+8)});
+  y+=rowH+34;
+  const leg=[['#ddd3f2','משמרת בוקר'],['#ffd6e2','משמרת צהריים / ערב']];let lx=W-pad;
+  x.font=F(400,17);x.textAlign='right';
+  for(const[col,t]of leg){x.fillStyle=col;rr(x,lx-26,y-17,26,22,7);x.fill();x.fillStyle='#211833';x.fillText(t,lx-36,y);lx-=36+x.measureText(t).width+34}
+  x.textAlign='center';x.fillStyle='#c2185b';x.font=F(800,26);x.fillText('שבוע טוב ובהצלחה!',W/2,y+62);
+  return await new Promise(res=>c.toBlob(res,'image/png'));
+}
+$('#img').onclick=async()=>{
+  const b=$('#img');b.disabled=true;const t=b.textContent;b.textContent='מכינה תמונה…';
+  try{pBlob=await buildImg();if(pBlob){pName=`סידור ${fmt(iso(wk))}-${fmt(iso(addD(wk,6)))}.png`;$('#pImg').src=URL.createObjectURL(pBlob);$('#ovP').hidden=false}}
+  catch(e){console.error(e);toast('לא הצלחתי להכין תמונה')}
+  b.disabled=false;b.textContent=t;
+};
+$('#pX').onclick=()=>$('#ovP').hidden=true;
+$('#ovP').addEventListener('click',e=>{if(e.target.id==='ovP')$('#ovP').hidden=true});
+$('#pSave').onclick=()=>{if(!pBlob)return;const a=document.createElement('a');a.href=URL.createObjectURL(pBlob);a.download=pName;document.body.appendChild(a);a.click();a.remove();toast('התמונה נשמרה בהורדות')};
+$('#pShare').onclick=async()=>{if(!pBlob)return;const f=new File([pBlob],pName,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'סידור עבודה'})}catch(e){}}
+  else{$('#pSave').click();toast('שיתוף ישיר לא נתמך כאן — התמונה נשמרה, אפשר לשלוח אותה מהגלריה')}};
 
 /* ---------- routing + data ---------- */
 function route(){
