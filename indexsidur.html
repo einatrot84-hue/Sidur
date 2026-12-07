@@ -132,6 +132,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
   <div class="miss" id="miss"></div>
   <div class="miss" id="fut" hidden></div>
   <div class="stats" id="stats" hidden></div>
+  <div class="ctrl" id="ctrl" hidden></div>
   <h2>הסידור — שעות לכל נציג</h2>
   <p class="tip">כותבים שעות בתיבה (למשל <b><bdi dir="ltr">9-15</bdi></b>, ומשמרת מפוצלת: <b><bdi dir="ltr">9-15/17-19</bdi></b>). יום צבוע = היום נעול (חופש, מחלה, מילואים…) — ללחוץ עליו כדי לשנות. <span class="sw y"></span> מסגרת צהובה = לנציג יש אילוץ חלקי באותו יום.</p>
   <div class="scroll" id="gridBox"></div>
@@ -311,6 +312,18 @@ table.grid{min-width:820px}
 .chip.pend{outline:2px dashed #211833}
 .chip b{font-weight:700}.chip span{display:block;font-weight:400;font-size:13px}
 .k9{background:#ffe1b8}
+.ctrl{background:#ffe3e8;border:2px solid var(--rose);border-radius:16px;padding:12px 16px;margin:16px 0}
+.ctrl[hidden]{display:none}
+.ctrl .names{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.un{background:#fff;border:2px solid var(--rose);color:#a3123f;border-radius:999px;padding:4px 12px;font-weight:700;font-size:15px}
+.un.soft{border-style:dashed;color:#7a4b5a}
+.grid tr.under>td{background:#ffe3e8}
+.grid tr.under>td.nm{background:#ffd0da;color:#a3123f;font-weight:800;border-inline-start:6px solid var(--rose)}
+.grid tr.under>td.wh{color:#a3123f;font-size:19px;font-weight:800}
+.grid tr.under.soft>td{background:#fff1f3}.grid tr.under.soft>td.nm{background:#ffe3e8;border-inline-start-style:dashed}
+.grid .uw{display:block;font-size:12px;font-weight:700;color:#a3123f;white-space:normal}
+.grid td.wh small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+.sw6{display:block;font-size:12px;color:#a3123f;font-weight:700;margin:-2px 0 4px;text-align:center}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:14px;margin-bottom:14px;border-bottom:1.5px solid var(--line)}
 #who{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #logout{background:#fff;border:2px solid var(--rose);color:var(--rose);border-radius:999px;padding:0 18px;flex:none}
@@ -370,6 +383,7 @@ const sunday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());retu
 const fmt=s=>{const d=parse(s);return d.getDate()+'.'+(d.getMonth()+1)};
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const KINDS={vac:['חופשה','k1'],sick:['מחלה','k7'],mat:['חל"ד','k8'],res:['מילואים / צבא','k2'],event:['אירוע','k9'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['קבוע (משרה)','k5'],other:['אחר','k6']};
+const MIN_WEEK=30,MIN_SHIFT=6; // שעות מינימום: לשבוע ולמשמרת
 const PARTS={all:'כל היום — היום ננעל',am:'לא זמין בבוקר',pm:'לא זמין בערב',some:'עובד רק חלק מהיום'};
 const PSH={am:'לא בבוקר',pm:'לא בערב',some:'חלק מהיום'};
 const today=iso(new Date());
@@ -436,13 +450,22 @@ function renderWeek(){
   const ae=document.activeElement,keep=ae&&ae.classList&&ae.classList.contains('sh')?{a:ae.dataset.sa,d:ae.dataset.sd,v:ae.value,p:ae.selectionStart}:null;
   const head=`<tr><th class="nm">נציג</th><th>קיבלתי<br>אילוצים</th>${dates.map((d,i)=>{const n=act.filter(a=>cell[a.id+d].some(r=>(r.part||'all')==='all')).length;return `<th><b>${DAYS[i]}</b><small>${fmt(d)}</small><span class="tot">${dayN[d]} נציגים · ${hrs(dayH[d])} שע׳</span>${n?`<span class="cnt">${n} לא זמינים</span>`:''}</th>`}).join('')}<th>שעות בשבוע</th></tr>`;
   const wn=W.notes||{};
+  const wkEnd=iso(addD(wk,6));
+  const chk=a=>{let h=0,abs=0;for(const d of dates){const x=sh(a.id,d);if(x)h+=x.mins/60;else if(cell[a.id+d].some(r=>(r.part||'all')==='all'&&r.status!=='pend'))abs++}
+    const fixed=reqs.some(r=>r.agentId===a.id&&r.kind==='fixed'&&(!r.to||r.to>=iso(wk))&&(!r.from||r.from<=wkEnd));
+    return {h,abs,fixed,under:!fixed&&h<MIN_WEEK}};
+  const und=act.map(a=>({a,...chk(a)})).filter(o=>o.under);
+  $('#ctrl').hidden=!und.length;
+  $('#ctrl').innerHTML=`<b>בקרת סידור: ${und.length} נציגים מתחת ל-${MIN_WEEK} שעות השבוע</b><span class="mute"> (נציגים בלי יום קבוע). השורות שלהם מסומנות באדום בטבלה.</span><div class="names">${und.map(o=>`<span class="un${o.abs?' soft':''}">${esc(o.a.name)} · ${hrs(o.h)} שע׳${o.abs?` · ${o.abs} ימי היעדרות`:''}</span>`).join('')}</div>`;
   const body=list.map(a=>{let wh=0;const tds=dates.map(d=>{const raw=(shifts[a.id]||{})[d]||'',x=parseShift(raw),c=cell[a.id+d];if(x)wh+=x.mins/60;
       const full=c.filter(r=>(r.part||'all')==='all'&&r.status!=='pend');
       if(!raw&&full.length){const r=full[0],k=KINDS[r.kind]||KINDS.other,lbl=r.kind==='fixed'?'יום קבוע — לא עובד/ת':r.kind==='week'?'לא זמין/ה':k[0];
         return `<td class="day lock ${k[1]}" data-a="${esc(a.id)}" data-d="${d}"><button type="button" class="lk" data-r="${esc(r.id)}"><b>${esc(lbl)}</b>${r.note?`<span>${esc(r.note)}</span>`:''}<i>היום נעול · ללחוץ לשינוי</i></button>${c.filter(q=>q!==r).map(chip).join('')}</td>`}
       const conf=x&&c.length?(full.length?' conf hard':' conf'):'';
-      return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}<button type="button" class="addc" data-add="1">+ סיבה / אילוץ</button></td>`}).join('');
-    return `<tr><td class="nm">${esc(a.name)}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${wh?hrs(wh):''}</td></tr>`}).join('');
+      const short=x&&x.mins<MIN_SHIFT*60&&!c.length;
+      return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${short?`<small class="sw6">פחות מ-${MIN_SHIFT} שעות</small>`:''}${c.map(chip).join('')}<button type="button" class="addc" data-add="1">+ סיבה / אילוץ</button></td>`}).join('');
+    const k=chk(a);
+    return `<tr class="${k.under?(k.abs?'under soft':'under'):''}"><td class="nm">${esc(a.name)}${k.under?`<small class="uw">מתחת ל-${MIN_WEEK} שע׳${k.abs?' (יש היעדרות)':''}</small>`:''}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${hrs(wh)}${k.fixed?'':`<small>/ ${MIN_WEEK}</small>`}</td></tr>`}).join('');
   $('#gridBox').innerHTML=`<table class="grid"><thead>${head}</thead><tbody>${body||`<tr><td colspan="10" class="mute">אין נציג בשם הזה</td></tr>`}</tbody><tfoot><tr><td class="nm">סה״כ שעות</td><td></td>${dates.map(d=>`<td style="text-align:center">${hrs(dayH[d])}<br><small style="font-weight:400">${dayN[d]} נציגים</small></td>`).join('')}<td style="text-align:center">${hrs(totH)}</td></tr></tfoot></table>`;
   if(keep){const el=document.querySelector(`input.sh[data-sa="${CSS.escape(keep.a)}"][data-sd="${keep.d}"]`);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.p,keep.p)}catch(x){}}}
   // coverage by hour
