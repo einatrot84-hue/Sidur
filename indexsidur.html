@@ -44,10 +44,9 @@ nav a.on{background:#fff;color:var(--bg);border-color:#fff;font-weight:600}
 #status{color:var(--rose);font-size:14px;min-height:1.2em;margin-top:8px}
 </style>
 <header class="band" style="padding-bottom:8px"><div class="wrap">
-  <div class="top">
-    <div><h1>סידור עבודה</h1><div class="mute">שעות, חופשות ואילוצים של כל הנציגים — במקום אחד</div></div>
-    <nav><button type="button" id="logout" hidden style="min-height:44px;border-radius:999px">יציאה</button><a href="#week" data-v="week">סידור שבועי</a><a href="#requests" data-v="requests">חופשות ואילוצים</a><a href="#agents" data-v="agents">רשימת נציגים</a></nav>
-  </div>
+  <div class="topbar"><span class="mute" id="who"></span><button type="button" id="logout" hidden>יציאה מהמערכת</button></div>
+  <h1>סידור עבודה</h1><div class="mute">שעות, חופשות ואילוצים של כל הנציגים — במקום אחד</div>
+  <nav class="tabs"><a href="#week" data-v="week"><b>סידור שבועי</b><small>כותבים שעות לכל נציג</small></a><a href="#requests" data-v="requests"><b>כל החופשות והאילוצים</b><small>רשימה מרוכזת ומבט קדימה</small></a><a href="#agents" data-v="agents"><b>רשימת נציגים</b><small>הוספה, עזיבה, ימים קבועים</small></a></nav>
   <div id="status"></div>
 </div></header>
 
@@ -116,8 +115,8 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
   <div class="help" id="help">
     <b>איך עובדים עם הסידור — 3 צעדים</b>
     <ol>
-      <li>חופשות ואילוצים שהנציגים שולחים בוואטסאפ — מזינים בכפתור <b>"+ הוספת אילוץ"</b>. הם יופיעו לבד ביום הנכון.</li>
-      <li>בטבלה למטה, ליד כל נציג, כותבים את <b>שעות המשמרת</b> בכל יום. למשל: <b>9-15</b> או <b>9-17</b>. נשמר לבד.</li>
+      <li>חופש, מילואים, מחלה או אירוע — לוחצים <b>"+ סיבה / אילוץ"</b> במשבצת של הנציג, או על הכפתור <b>"+ הוספת אילוץ"</b>. אם זה כל היום — <b>היום ננעל</b> וצבוע, עם ההערה שלך.</li>
+      <li>בטבלה למטה, ליד כל נציג, כותבים את <b>שעות המשמרת</b> בכל יום. למשל: <b>9-15</b>. נשמר לבד. אם נציג עובד רק חלק מהיום בגלל משהו — כותבים את השעות, ומוסיפים <b>"+ סיבה"</b> כדי שהסיבה תופיע מתחת.</li>
       <li>בכרטיסים הצבעוניים רואים <b>כמה שעות וכמה נציגים</b> יש בכל יום.</li>
     </ol>
     <button id="helpX" class="pri">הבנתי</button>
@@ -125,16 +124,16 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
   <h2>כמה שעות יש בכל יום</h2>
   <div class="days" id="days"></div>
   <div class="tools">
-    <button class="pri" id="addW">+ הוספת אילוץ</button>
-    <button class="pri" id="img">תמונת סידור לנציגים</button>
-    <button id="copyS">העתקת הסידור כטקסט</button>
+    <button class="pri big" id="addW"><b>+ הוספת אילוץ</b><small>חופש, מחלה, מילואים, אירוע</small></button>
+    <button class="pri big" id="img"><b>תמונת סידור לנציגים</b><small>תמונה יפה לשליחה בוואטסאפ</small></button>
+    <button class="big" id="copyS"><b>העתקת הסידור כטקסט</b><small>להדבקה בהודעה</small></button>
     <input id="q" placeholder="חיפוש נציג לפי שם">
   </div>
   <div class="miss" id="miss"></div>
   <div class="miss" id="fut" hidden></div>
   <div class="stats" id="stats" hidden></div>
   <h2>הסידור — שעות לכל נציג</h2>
-  <p class="tip">כותבים שעות בתיבה הלבנה (למשל <b><bdi dir="ltr">9-15</bdi></b>, ומשמרת מפוצלת: <b><bdi dir="ltr">9-15/17-19</bdi></b>). <span class="sw y"></span> מסגרת צהובה = לנציג יש אילוץ באותו יום. <span class="sw r"></span> מסגרת אדומה = הוא ביקש לא לעבוד כל היום.</p>
+  <p class="tip">כותבים שעות בתיבה (למשל <b><bdi dir="ltr">9-15</bdi></b>, ומשמרת מפוצלת: <b><bdi dir="ltr">9-15/17-19</bdi></b>). יום צבוע = היום נעול (חופש, מחלה, מילואים…) — ללחוץ עליו כדי לשנות. <span class="sw y"></span> מסגרת צהובה = לנציג יש אילוץ חלקי באותו יום.</p>
   <div class="scroll" id="gridBox"></div>
   <div class="legend" id="legend"></div>
   <details class="more"><summary>אפשרויות נוספות</summary>
@@ -158,7 +157,10 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
 <section class="band view" id="v-requests" hidden><div class="wrap">
-  <h2>בקשות, חופשות ואילוצים קבועים</h2>
+  <div class="intro"><b>מה יש כאן?</b> כל החופשות והאילוצים שהוזנו, בכל השבועות — במקום אחד.
+    <ul><li><b>זה אותו מידע כמו בסידור השבועי</b> — אילוץ שהוספת מתוך הסידור מופיע גם כאן, ולהפך.</li>
+    <li>המקום הנוח <b>להזין משהו רחוק מראש</b> — למשל חופשה של שבועיים בחודש הבא, בלי לדפדף בין שבועות.</li>
+    <li>כאן גם <b>מתקנים או מוחקים</b>, ומסננים לפי נציג כדי לראות את כל מה שיש לו.</li></ul></div>
   <div class="flt">
     <select id="fA"><option value="">כל הנציגים</option></select>
     <select id="fK"><option value="">כל הסוגים</option></select>
@@ -178,6 +180,11 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
 .arow button{min-height:40px;font-size:14px;white-space:nowrap}
 </style>
 <section class="band view" id="v-agents" hidden><div class="wrap">
+  <div class="intro"><b>מה עושים כאן?</b>
+    <ul><li><b>מוסיפים נציגים חדשים</b> — מדביקים שם בכל שורה ולוחצים "הוסף".</li>
+    <li><b>מתקנים שם</b> — לוחצים על השם ברשימה ומשנים.</li>
+    <li><b>"+ יום קבוע"</b> — לנציג שלא עובד ביום מסוים כל שבוע (למשל סטודנט בשני). היום ננעל לבד בכל שבוע.</li>
+    <li><b>"לא פעיל"</b> — לנציג שעזב. הוא יוצא מהסידור, וההיסטוריה שלו נשמרת.</li></ul></div>
   <div class="agrid">
     <div class="box">
       <h2>הוספת נציגים</h2>
@@ -219,8 +226,8 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
     <label id="frL">מתאריך<input type="date" id="iF" required></label>
     <label><span id="toL">עד תאריך</span><input type="date" id="iT"></label>
     <div class="full" id="wdBox" hidden><div style="font-size:15px;font-weight:600;margin-bottom:4px">באילו ימים הוא/היא לא עובד/ת?</div><div class="wd" id="iW"></div></div>
-    <label>מתי<select id="iP"></select></label>
-    <label>הערה<input id="iN" placeholder="למשל: עד 14:00"></label>
+    <label>מתי?<select id="iP"></select></label>
+    <label class="full">הערה — איפה הוא/היא, או מה הסיבה<input id="iN" placeholder="למשל: חתונה של אח, בדיקה, עובד רק 8-10"><span style="font-weight:400;font-size:13px;color:var(--mute)">רק את ואורטל רואות את ההערה. היא לא מופיעה בתמונה לנציגים.</span></label>
   </div>
   <div class="exist" id="exist" hidden></div>
   <div id="err"></div>
@@ -302,6 +309,29 @@ table.grid{min-width:820px}
 .k7{background:#cfe0f5}.k8{background:#ecd9c6}
 .k5{background:#fff;border:2px solid var(--dusk);color:var(--dusk)}.k6{background:#fff;border:2px solid #8a809a;color:var(--ink)}
 .chip.pend{outline:2px dashed #211833}
+.chip b{font-weight:700}.chip span{display:block;font-weight:400;font-size:13px}
+.k9{background:#ffe1b8}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:14px;margin-bottom:14px;border-bottom:1.5px solid var(--line)}
+#who{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#logout{background:#fff;border:2px solid var(--rose);color:var(--rose);border-radius:999px;padding:0 18px;flex:none}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border-radius:14px;padding:10px 6px;min-height:64px;line-height:1.25}
+.tabs a b{font-size:16px}.tabs a small{font-size:12.5px;font-weight:400;opacity:.85;margin-top:3px}
+.tabs a.on small{opacity:1}
+@media(max-width:520px){.tabs a small{display:none}.tabs a b{font-size:15px}}
+button.big{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:8px 16px;min-height:60px;line-height:1.25;text-align:start}
+button.big small{font-weight:400;font-size:13px;opacity:.9}
+.intro{background:#fff6d9;border:1.5px solid #f0d77a;border-radius:16px;padding:14px 18px;margin-bottom:18px}
+.intro ul{margin:8px 0 0;padding-inline-start:20px}.intro li{margin-bottom:5px}
+.grid td.lock{padding:6px}
+.grid td.lock .lk{display:block;width:100%;min-height:58px;border:0;border-radius:10px;background:inherit;text-align:center;padding:6px;line-height:1.3;color:#211833}
+.grid td.lock.k1{background:#ffc9d6}.grid td.lock.k2{background:#ddd3f2}.grid td.lock.k3{background:#c6ece5}.grid td.lock.k4{background:#fff0b3}
+.grid td.lock.k5{background:repeating-linear-gradient(-45deg,#f1edf8 0 8px,#e7e1f1 8px 16px)}.grid td.lock.k6{background:#ece9f0}
+.grid td.lock.k7{background:#cfe0f5}.grid td.lock.k8{background:#ecd9c6}.grid td.lock.k9{background:#ffe1b8}
+.grid td.lock .lk b{display:block;font-size:15px}.grid td.lock .lk span{display:block;font-size:13px;font-weight:400}
+.grid td.lock .lk i{display:block;font-style:normal;font-size:11.5px;color:#5a5069;margin-top:2px}
+.addc{display:block;width:100%;min-height:30px;border:0;background:none;color:var(--dusk);font-size:13px;font-weight:600;padding:0;text-decoration:underline}
+
 .grid td.blk{background:repeating-linear-gradient(-45deg,#f1edf8 0 8px,#e7e1f1 8px 16px)}
 .grid td.blk input.sh{background:transparent;border:1.5px solid #c9bfdb;color:#6b4fa3;font-size:14px}
 .grid td.blk input.sh::placeholder{color:#6b4fa3;font-weight:600}
@@ -339,9 +369,9 @@ const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const sunday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-x.getDay())};
 const fmt=s=>{const d=parse(s);return d.getDate()+'.'+(d.getMonth()+1)};
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
-const KINDS={vac:['חופשה','k1'],sick:['מחלה','k7'],mat:['חל"ד','k8'],res:['מילואים / צבא','k2'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['קבוע (משרה)','k5'],other:['אחר','k6']};
-const PARTS={all:'לא זמין כל היום',am:'לא זמין בבוקר',pm:'לא זמין בערב'};
-const PSH={am:'לא בבוקר',pm:'לא בערב'};
+const KINDS={vac:['חופשה','k1'],sick:['מחלה','k7'],mat:['חל"ד','k8'],res:['מילואים / צבא','k2'],event:['אירוע','k9'],study:['לימודים / מבחן','k3'],week:['אילוץ שבועי','k4'],fixed:['קבוע (משרה)','k5'],other:['אחר','k6']};
+const PARTS={all:'כל היום — היום ננעל',am:'לא זמין בבוקר',pm:'לא זמין בערב',some:'עובד רק חלק מהיום'};
+const PSH={am:'לא בבוקר',pm:'לא בערב',some:'חלק מהיום'};
 const today=iso(new Date());
 
 let db=null,agents=[],reqs=[],weeks={},q='',editId=null,view='week';
@@ -361,7 +391,7 @@ function matches(r,d){
 }
 function chip(r){
   const k=KINDS[r.kind]||KINDS.other,p=r.part&&r.part!=='all'?' · '+PSH[r.part]:'';
-  return `<button type="button" class="chip ${k[1]} ${r.status==='pend'?'pend':''}" data-r="${esc(r.id)}" title="${esc(r.note||'')}">${esc(k[0])}${esc(p)}${r.note?' · '+esc(r.note):''}</button>`;
+  return `<button type="button" class="chip ${k[1]} ${r.status==='pend'?'pend':''}" data-r="${esc(r.id)}"><b>${esc(k[0])}${esc(p)}</b>${r.status==='pend'?' (ממתין)':''}${r.note?`<span>${esc(r.note)}</span>`:''}</button>`;
 }
 
 /* ---------- week view ---------- */
@@ -407,9 +437,11 @@ function renderWeek(){
   const head=`<tr><th class="nm">נציג</th><th>קיבלתי<br>אילוצים</th>${dates.map((d,i)=>{const n=act.filter(a=>cell[a.id+d].some(r=>(r.part||'all')==='all')).length;return `<th><b>${DAYS[i]}</b><small>${fmt(d)}</small><span class="tot">${dayN[d]} נציגים · ${hrs(dayH[d])} שע׳</span>${n?`<span class="cnt">${n} לא זמינים</span>`:''}</th>`}).join('')}<th>שעות בשבוע</th></tr>`;
   const wn=W.notes||{};
   const body=list.map(a=>{let wh=0;const tds=dates.map(d=>{const raw=(shifts[a.id]||{})[d]||'',x=parseShift(raw),c=cell[a.id+d];if(x)wh+=x.mins/60;
-      const conf=x&&c.length?(c.some(r=>(r.part||'all')==='all')?' conf hard':' conf'):'';
-      const blk=!raw&&c.some(r=>r.kind==='fixed'&&(r.part||'all')==='all'&&r.status!=='pend');
-      return `<td class="day${conf}${blk?' blk':''}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="${blk?'חסום — קבוע':'שעות'}" ${blk?'disabled':''} aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}</td>`}).join('');
+      const full=c.filter(r=>(r.part||'all')==='all'&&r.status!=='pend');
+      if(!raw&&full.length){const r=full[0],k=KINDS[r.kind]||KINDS.other,lbl=r.kind==='fixed'?'יום קבוע — לא עובד/ת':r.kind==='week'?'לא זמין/ה':k[0];
+        return `<td class="day lock ${k[1]}" data-a="${esc(a.id)}" data-d="${d}"><button type="button" class="lk" data-r="${esc(r.id)}"><b>${esc(lbl)}</b>${r.note?`<span>${esc(r.note)}</span>`:''}<i>היום נעול · ללחוץ לשינוי</i></button>${c.filter(q=>q!==r).map(chip).join('')}</td>`}
+      const conf=x&&c.length?(full.length?' conf hard':' conf'):'';
+      return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${c.map(chip).join('')}<button type="button" class="addc" data-add="1">+ סיבה / אילוץ</button></td>`}).join('');
     return `<tr><td class="nm">${esc(a.name)}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${wh?hrs(wh):''}</td></tr>`}).join('');
   $('#gridBox').innerHTML=`<table class="grid"><thead>${head}</thead><tbody>${body||`<tr><td colspan="10" class="mute">אין נציג בשם הזה</td></tr>`}</tbody><tfoot><tr><td class="nm">סה״כ שעות</td><td></td>${dates.map(d=>`<td style="text-align:center">${hrs(dayH[d])}<br><small style="font-weight:400">${dayN[d]} נציגים</small></td>`).join('')}<td style="text-align:center">${hrs(totH)}</td></tr></tfoot></table>`;
   if(keep){const el=document.querySelector(`input.sh[data-sa="${CSS.escape(keep.a)}"][data-sd="${keep.d}"]`);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.p,keep.p)}catch(x){}}}
@@ -432,6 +464,7 @@ $('#v-week').addEventListener('click',e=>{
   const fd=e.target.closest('[data-fdone]');if(fd){db.doc('weeks/'+iso(wk)).set({future:{[fd.dataset.fdone]:firebase.firestore.FieldValue.delete()}},{merge:true}).catch(fail);return}
   const c=e.target.closest('[data-r]');if(c){openForm(reqs.find(r=>r.id===c.dataset.r));return}
   if(e.target.closest('input.sh'))return;
+  if(!e.target.closest('[data-add]'))return;
   const td=e.target.closest('td.day');if(td)openForm(null,{agentId:td.dataset.a,from:td.dataset.d,to:td.dataset.d,kind:'week'});
 });
 $('#v-week').addEventListener('change',async e=>{
@@ -639,7 +672,7 @@ else{
   $('#logout').onclick=()=>auth.signOut();
   auth.onAuthStateChanged(u=>{
     subs.forEach(f=>f());subs=[];
-    $('#ovL').hidden=!!u;$('#logout').hidden=!u;
+    $('#ovL').hidden=!!u;$('#logout').hidden=!u;$('#who').textContent=u&&u.email?'מחוברת: '+u.email:'';
     if(!u){db=null;agents=[];reqs=[];weeks={};render();status('');return}
     db=firebase.firestore();status('טוען נתונים…');
     t=setTimeout(()=>status('הנתונים עדיין לא נטענו — בדקי את החיבור לאינטרנט'),10000);
