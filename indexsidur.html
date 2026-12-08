@@ -127,7 +127,9 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
     <button class="pri big" id="addW"><b>+ הוספת אילוץ</b><small>חופש, מחלה, מילואים, אירוע</small></button>
     <button class="pri big" id="img"><b>תמונת סידור לנציגים</b><small>תמונה יפה לשליחה בוואטסאפ</small></button>
     <button class="big" id="copyS"><b>העתקת הסידור כטקסט</b><small>להדבקה בהודעה</small></button>
+    <button class="big" id="cpW"><b>העתקת שעות משבוע שעבר</b><small>ממלא רק תאים ריקים, לא נוגע בימים נעולים</small></button>
     <input id="q" placeholder="חיפוש נציג לפי שם">
+    <select id="tf" aria-label="סינון לפי צוות"><option value="">כל הצוותים</option><option value="o">צוות אורטל</option><option value="l">צוות לילא</option><option value="n">בלי צוות</option></select>
   </div>
   <div class="miss" id="miss"></div>
   <div class="miss" id="fut" hidden></div>
@@ -179,11 +181,18 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
 .arow input{flex:1}
 .arow small{white-space:nowrap;color:var(--mute)}
 .arow button{min-height:40px;font-size:14px;white-space:nowrap}
+
+.tm{display:inline-block;margin-top:2px;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.tm.to{background:#e6dcff;color:#4a2a8a}.tm.tl{background:#ffdce9;color:#9a1650}
+.cpa{display:block;margin-top:4px;min-height:28px;font-size:12px;padding:0 8px;background:#fff;border:1px solid var(--line);border-radius:8px;color:#5a3a6a;cursor:pointer}
+.arow select{max-width:130px;min-height:40px}
+#tf{min-height:48px}
 </style>
 <section class="band view" id="v-agents" hidden><div class="wrap">
   <div class="intro"><b>מה עושים כאן?</b>
     <ul><li><b>מוסיפים נציגים חדשים</b> — מדביקים שם בכל שורה ולוחצים "הוסף".</li>
     <li><b>מתקנים שם</b> — לוחצים על השם ברשימה ומשנים.</li>
+    <li><b>צוות</b> — בוחרים ליד כל נציג (צוות אורטל / צוות לילא). זה נשמר קבוע, ובסידור אפשר לסנן לפי צוות.</li>
     <li><b>"+ יום קבוע"</b> — לנציג שלא עובד ביום מסוים כל שבוע (למשל סטודנט בשני). היום ננעל לבד בכל שבוע.</li>
     <li><b>"לא פעיל"</b> — לנציג שעזב. הוא יוצא מהסידור, וההיסטוריה שלו נשמרת.</li></ul></div>
   <div class="agrid">
@@ -191,6 +200,8 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
       <h2>הוספת נציגים</h2>
       <p class="mute" style="margin-top:0">שם בכל שורה — אפשר להדביק את כל הרשימה בבת אחת.</p>
       <textarea id="bulk" rows="8" placeholder="ישראל ישראלי&#10;דנה כהן"></textarea>
+      <label class="mute" style="display:block;margin-top:8px">צוות לכל השמות שמוספים עכשיו</label>
+      <select id="bulkT" style="width:100%"><option value="">בלי צוות</option><option value="o">צוות אורטל</option><option value="l">צוות לילא</option></select>
       <button class="pri" id="bulkAdd" style="margin-top:10px;width:100%">הוסף</button>
     </div>
     <div class="box">
@@ -388,7 +399,8 @@ const PARTS={all:'כל היום — היום ננעל',am:'לא זמין בבו�
 const PSH={am:'לא בבוקר',pm:'לא בערב',some:'חלק מהיום'};
 const today=iso(new Date());
 
-let db=null,agents=[],reqs=[],weeks={},q='',editId=null,view='week';
+let db=null,agents=[],reqs=[],weeks={},q='',tfv='',editId=null,view='week';
+const TEAMS={o:'צוות אורטל',l:'צוות לילא'};
 let wk=addD(sunday(new Date()),7);
 let showSat=false;try{showSat=localStorage.getItem('sat')==='1'}catch(e){}
 $('#sat').checked=showSat;
@@ -433,7 +445,7 @@ function renderWeek(){
   const end=addD(wk,6),W=weeks[wkId]||{},shifts=W.shifts||{};
   $('#wkLbl').textContent=`שבוע ${wk.getDate()}.${wk.getMonth()+1} – ${end.getDate()}.${end.getMonth()+1}.${end.getFullYear()}`;
   const act=agents.filter(a=>a.active!==false),sub=W.sub||{};
-  const list=act.filter(a=>!q||a.name.includes(q));
+  const list=act.filter(a=>(!q||a.name.includes(q))&&(!tfv||(tfv==='n'?!a.team:a.team===tfv)));
   const cell={};let vacN=new Set();
   for(const a of act)for(const d of dates){const m=reqs.filter(r=>r.agentId===a.id&&matches(r,d));cell[a.id+d]=m;if(m.some(r=>r.kind==='vac'))vacN.add(a.id)}
   const sh=(a,d)=>parseShift((shifts[a]||{})[d])||null;
@@ -465,7 +477,7 @@ function renderWeek(){
       const short=x&&x.mins<MIN_SHIFT*60&&!c.length;
       return `<td class="day${conf}" data-a="${esc(a.id)}" data-d="${d}"><input class="sh" data-sa="${esc(a.id)}" data-sd="${d}" value="${esc(raw)}" placeholder="שעות" aria-label="שעות ${esc(a.name)} ${fmt(d)}">${short?`<small class="sw6">פחות מ-${MIN_SHIFT} שעות</small>`:''}${c.map(chip).join('')}<button type="button" class="addc" data-add="1">+ סיבה / אילוץ</button></td>`}).join('');
     const k=chk(a);
-    return `<tr class="${k.under?(k.abs?'under soft':'under'):''}"><td class="nm">${esc(a.name)}${k.under?`<small class="uw">מתחת ל-${MIN_WEEK} שע׳${k.abs?' (יש היעדרות)':''}</small>`:''}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${hrs(wh)}${k.fixed?'':`<small>/ ${MIN_WEEK}</small>`}</td></tr>`}).join('');
+    return `<tr class="${k.under?(k.abs?'under soft':'under'):''}"><td class="nm">${esc(a.name)}${a.team?`<small class="tm t${a.team}">${TEAMS[a.team]||''}</small>`:''}<button type="button" class="cpa" data-cp="${esc(a.id)}">↺ כמו שבוע שעבר</button>${k.under?`<small class="uw">מתחת ל-${MIN_WEEK} שע׳${k.abs?' (יש היעדרות)':''}</small>`:''}${wn[a.id]?`<small class="wn">${esc(wn[a.id])}</small>`:''}</td><td class="ok"><input type="checkbox" aria-label="שלח אילוצים" data-sub="${esc(a.id)}" ${sub[a.id]?'checked':''}></td>${tds}<td class="wh">${hrs(wh)}${k.fixed?'':`<small>/ ${MIN_WEEK}</small>`}</td></tr>`}).join('');
   $('#gridBox').innerHTML=`<table class="grid"><thead>${head}</thead><tbody>${body||`<tr><td colspan="10" class="mute">אין נציג בשם הזה</td></tr>`}</tbody><tfoot><tr><td class="nm">סה״כ שעות</td><td></td>${dates.map(d=>`<td style="text-align:center">${hrs(dayH[d])}<br><small style="font-weight:400">${dayN[d]} נציגים</small></td>`).join('')}<td style="text-align:center">${hrs(totH)}</td></tr></tfoot></table>`;
   if(keep){const el=document.querySelector(`input.sh[data-sa="${CSS.escape(keep.a)}"][data-sd="${keep.d}"]`);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.p,keep.p)}catch(x){}}}
   // coverage by hour
@@ -482,6 +494,7 @@ async function toggleSub(id){
   try{await db.doc('weeks/'+wkId).set({sub:{[id]:on?firebase.firestore.FieldValue.delete():true}},{merge:true})}catch(e){fail(e)}
 }
 $('#v-week').addEventListener('click',e=>{
+  const cp=e.target.closest('[data-cp]');if(cp){copyPrev([cp.dataset.cp]);return}
   const s=e.target.closest('[data-sub]');if(s){toggleSub(s.dataset.sub);return}
   const fi=e.target.closest('[data-fin]');if(fi){const id=fi.dataset.fin;openForm(null,{agentId:id,kind:'vac',from:today,note:((weeks[iso(wk)]||{}).future||{})[id]||''});return}
   const fd=e.target.closest('[data-fdone]');if(fd){db.doc('weeks/'+iso(wk)).set({future:{[fd.dataset.fdone]:firebase.firestore.FieldValue.delete()}},{merge:true}).catch(fail);return}
@@ -508,6 +521,22 @@ $('#copyS').onclick=async()=>{
   const txt='סידור עבודה — '+$('#wkLbl').textContent+'\n\n'+(out.join('\n\n')||'אין משמרות בסידור');
   try{await navigator.clipboard.writeText(txt);toast('הסידור הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}
 };
+async function copyPrev(ids){
+  if(!db)return toast('אין חיבור למאגר');
+  const cur=(weeks[iso(wk)]||{}).shifts||{},prev=(weeks[iso(addD(wk,-7))]||{}).shifts||{},out={};let n=0,lock=0,fromN=0;
+  for(const id of ids){
+    for(let i=0;i<7;i++){const pd=iso(addD(wk,i-7)),cd=iso(addD(wk,i)),v=(prev[id]||{})[pd];if(!v)continue;fromN++;
+      if((cur[id]||{})[cd])continue;
+      if(reqs.some(r=>r.agentId===id&&matches(r,cd)&&(r.part||'all')==='all'&&r.status!=='pend')){lock++;continue}
+      (out[id]=out[id]||{})[cd]=v;n++}}
+  if(!fromN)return toast('בשבוע שעבר אין שעות להעתיק');
+  if(!n)return toast(lock?'אין מה להעתיק — הימים הרלוונטיים נעולים או כבר מלאים':'הכל כבר מלא, אין מה להעתיק');
+  try{await db.doc('weeks/'+iso(wk)).set({shifts:out},{merge:true});toast(`הועתקו ${n} משמרות`+(lock?` · ${lock} ימים נעולים דולגו`:''))}catch(x){fail(x)}
+}
+$('#cpW').onclick=()=>{
+  const ids=agents.filter(a=>a.active!==false&&(!q||a.name.includes(q))&&(!tfv||(tfv==='n'?!a.team:a.team===tfv))).map(a=>a.id);
+  if(confirm(`להעתיק את השעות משבוע שעבר ל-${ids.length} נציגים? תאים שכבר מולאו לא ישתנו, ואפשר לתקן כל שעה אחרי.`))copyPrev(ids)};
+$('#tf').onchange=e=>{tfv=e.target.value;renderWeek()};
 $('#prev').onclick=()=>{wk=addD(wk,-7);renderWeek()};
 $('#next').onclick=()=>{wk=addD(wk,7);renderWeek()};
 $('#thisWk').onclick=()=>{wk=sunday(new Date());renderWeek()};
@@ -550,12 +579,12 @@ function renderAgents(){
   const on=agents.filter(a=>a.active!==false),off=agents.filter(a=>a.active===false);
   const row=a=>{const fx=reqs.filter(r=>r.agentId===a.id&&r.kind==='fixed'&&(!r.to||r.to>=today));
     const ft=fx.map(r=>`<button type="button" class="fxc" data-fe="${esc(r.id)}">${esc((r.days||[]).map(i=>DAYS[i]).join(', '))}${r.part&&r.part!=='all'?' · '+PSH[r.part]:''}${r.note?' · '+esc(r.note):''}</button>`).join('');
-    return `<div class="arow2"><div class="arow"><input value="${esc(a.name)}" data-ren="${esc(a.id)}" aria-label="שם הנציג"><button type="button" data-fx="${esc(a.id)}">+ יום קבוע</button><button type="button" data-act="${esc(a.id)}">${a.active===false?'החזרה לפעילים':'לא פעיל'}</button></div>${ft?`<div class="fxl"><span>לא עובד/ת קבוע:</span>${ft}</div>`:''}</div>`};
+    return `<div class="arow2"><div class="arow"><input value="${esc(a.name)}" data-ren="${esc(a.id)}" aria-label="שם הנציג"><select data-team="${esc(a.id)}" aria-label="צוות"><option value="">בלי צוות</option><option value="o"${a.team==='o'?' selected':''}>צוות אורטל</option><option value="l"${a.team==='l'?' selected':''}>צוות לילא</option></select><button type="button" data-fx="${esc(a.id)}">+ יום קבוע</button><button type="button" data-act="${esc(a.id)}">${a.active===false?'החזרה לפעילים':'לא פעיל'}</button></div>${ft?`<div class="fxl"><span>לא עובד/ת קבוע:</span>${ft}</div>`:''}</div>`};
   $('#agH').textContent=`נציגים פעילים (${on.length})`;
   $('#agList').innerHTML=on.map(row).join('')||'<p class="mute">עוד אין נציגים.</p>';
   $('#agOff').innerHTML=off.map(row).join('')||'<p class="mute">אין.</p>';
 }
-$('#v-agents').addEventListener('change',async e=>{const i=e.target.closest('[data-ren]');if(!i)return;const v=i.value.trim();if(!v)return;try{await db.doc('agents/'+i.dataset.ren).update({name:v});toast('השם עודכן')}catch(x){fail(x)}});
+$('#v-agents').addEventListener('change',async e=>{const t=e.target.closest('[data-team]');if(t){try{await db.doc('agents/'+t.dataset.team).update({team:t.value});toast('הצוות נשמר')}catch(x){fail(x)}return}const i=e.target.closest('[data-ren]');if(!i)return;const v=i.value.trim();if(!v)return;try{await db.doc('agents/'+i.dataset.ren).update({name:v});toast('השם עודכן')}catch(x){fail(x)}});
 $('#v-agents').addEventListener('click',async e=>{
   const fx=e.target.closest('[data-fx]');if(fx){openForm(null,{agentId:fx.dataset.fx,kind:'fixed',from:today,part:'all'});return}
   const fe=e.target.closest('[data-fe]');if(fe){openForm(reqs.find(r=>r.id===fe.dataset.fe));return}
@@ -565,7 +594,7 @@ $('#bulkAdd').onclick=async()=>{
   const have=new Set(agents.map(a=>a.name));
   const names=[...new Set($('#bulk').value.split('\n').map(s=>s.trim()).filter(Boolean))].filter(n=>!have.has(n));
   if(!names.length)return toast('אין שמות חדשים להוספה');
-  try{for(const n of names)await db.collection('agents').add({name:n,active:true,created:Date.now()});$('#bulk').value='';toast(`נוספו ${names.length} נציגים`)}catch(x){fail(x)}
+  try{for(const n of names)await db.collection('agents').add({name:n,active:true,team:$('#bulkT').value,created:Date.now()});$('#bulk').value='';toast(`נוספו ${names.length} נציגים`)}catch(x){fail(x)}
 };
 
 /* ---------- form ---------- */
