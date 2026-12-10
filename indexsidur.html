@@ -46,7 +46,7 @@ nav a.on{background:#fff;color:var(--bg);border-color:#fff;font-weight:600}
 <header class="band" style="padding-bottom:8px"><div class="wrap">
   <div class="topbar"><span class="mute" id="who"></span><button type="button" id="logout" hidden>יציאה מהמערכת</button></div>
   <h1>סידור עבודה</h1><div class="mute">שעות, חופשות ואילוצים של כל הנציגים — במקום אחד</div>
-  <nav class="tabs"><a href="#week" data-v="week"><b>סידור שבועי</b><small>כותבים שעות לכל נציג</small></a><a href="#requests" data-v="requests"><b>כל החופשות והאילוצים</b><small>רשימה מרוכזת ומבט קדימה</small></a><a href="#agents" data-v="agents"><b>רשימת נציגים</b><small>הוספה, עזיבה, ימים קבועים</small></a></nav>
+  <nav class="tabs"><a href="#week" data-v="week"><b>סידור שבועי</b><small>כותבים שעות לכל נציג</small></a><a href="#attend" data-v="attend"><b>אישור הגעה</b><small>כל בוקר: מי הגיע ומי חסר</small></a><a href="#requests" data-v="requests"><b>כל החופשות והאילוצים</b><small>רשימה מרוכזת ומבט קדימה</small></a><a href="#agents" data-v="agents"><b>רשימת נציגים</b><small>הוספה, עזיבה, ימים קבועים</small></a></nav>
   <div id="status"></div>
 </div></header>
 
@@ -160,6 +160,37 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
 .del.arm{background:var(--rose);color:#1a0f1f}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
+<style>
+.atb{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.atb .c{background:var(--card);border-radius:14px;padding:12px 14px;text-align:center}
+.atb .c b{display:block;font-size:26px;line-height:1.2}.atb .c span{font-size:13px;color:var(--mute)}
+.atb .c.g b{color:#1b7a3d}.atb .c.r b{color:#b3261e}
+.atr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--card);border-radius:14px;padding:10px 14px;margin-bottom:8px;border-inline-start:6px solid #cfc7dc}
+.atr.y{border-inline-start-color:#1b7a3d;background:#eefaf1}.atr.n{border-inline-start-color:#b3261e;background:#fdeeee}
+.atr .nm{flex:1 1 160px;font-weight:700;font-size:17px}.atr .pl{color:var(--mute);min-width:96px}
+.atr button{min-height:44px;padding:0 16px;font-size:15px}
+.atr button.on.ok{background:#1b7a3d;color:#fff;border-color:#1b7a3d}.atr button.on.no{background:#b3261e;color:#fff;border-color:#b3261e}
+.atr input{width:110px;min-height:40px;text-align:center}
+.atx{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+</style>
+<section class="band view" id="v-attend" hidden><div class="wrap">
+  <div class="intro"><b>מה עושים כאן?</b> אישור הגעה של בוקר.
+    <ul><li>בוחרים יום (ברירת מחדל: היום). מופיעים כל הנציגים שמשובצים בו.</li>
+    <li>לוחצים <b>"הגיע/ה"</b> או <b>"חסר/ה"</b> ליד כל אחד. לחיצה שנייה מבטלת. אפשר גם <b>"סימון כולם כהגיעו"</b> ואז לסמן רק את החסרים.</li>
+    <li>למעלה רואים מיד: <b>שעות בתכנון מול בפועל</b>, ו<b>כמה נציגים הגיעו מתוך כמה</b> היו מתוכננים.</li>
+    <li>אם נציג הגיע בשעות שונות מהסידור (איחור, יצא מוקדם), כותבים את השעות בפועל והחישוב מתעדכן.</li></ul></div>
+  <div class="flt">
+    <input type="date" id="atD" aria-label="תאריך">
+    <button id="atT">היום</button>
+    <select id="atF" aria-label="צוות"><option value="">כל הצוותים</option><option value="o">צוות אורטל</option><option value="l">צוות לילא</option><option value="n">בלי צוות</option></select>
+    <button class="pri" id="atAll">סימון כולם כהגיעו</button>
+  </div>
+  <h2 id="atH"></h2>
+  <div class="atb" id="atS"></div>
+  <div class="miss" id="atM"></div>
+  <div id="atL"></div>
+  <button id="atC" style="margin-top:10px">העתקת סיכום ההגעה כטקסט</button>
+</div></section>
 <section class="band view" id="v-requests" hidden><div class="wrap">
   <div class="intro"><b>מה יש כאן?</b> כל החופשות והאילוצים שהוזנו, בכל השבועות — במקום אחד.
     <ul><li><b>זה אותו מידע כמו בסידור השבועי</b> — אילוץ שהוספת מתוך הסידור מופיע גם כאן, ולהפך.</li>
@@ -341,11 +372,11 @@ table.grid{min-width:820px}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:14px;margin-bottom:14px;border-bottom:1.5px solid var(--line)}
 #who{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #logout{background:#fff;border:2px solid var(--rose);color:var(--rose);border-radius:999px;padding:0 18px;flex:none}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
 .tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border-radius:14px;padding:10px 6px;min-height:64px;line-height:1.25}
 .tabs a b{font-size:16px}.tabs a small{font-size:12.5px;font-weight:400;opacity:.85;margin-top:3px}
 .tabs a.on small{opacity:1}
-@media(max-width:520px){.tabs a small{display:none}.tabs a b{font-size:15px}}
+@media(max-width:520px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs a{min-height:52px}.tabs a b{font-size:15px}}
 button.big{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:8px 16px;min-height:60px;line-height:1.25;text-align:start}
 button.big small{font-weight:400;font-size:13px;opacity:.9}
 .intro{background:#fff6d9;border:1.5px solid #f0d77a;border-radius:16px;padding:14px 18px;margin-bottom:18px}
@@ -747,16 +778,58 @@ $('#pShare').onclick=async()=>{if(!pBlob)return;const f=new File([pBlob],pName,{
   if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'סידור עבודה'})}catch(e){}}
   else{$('#pSave').click();toast('שיתוף ישיר לא נתמך כאן — התמונה נשמרה, אפשר לשלוח אותה מהגלריה')}};
 
+/* ---------- attendance ---------- */
+let atDate=today;
+const wkOf=d=>iso(sunday(parse(d)));
+function atData(d){
+  const W=weeks[wkOf(d)]||{},sh=W.shifts||{},att=W.att||{},ac=W.actual||{};
+  let list=agents.filter(a=>a.active!==false&&parseShift((sh[a.id]||{})[d]));
+  const f=$('#atF').value;if(f)list=list.filter(a=>f==='n'?!a.team:a.team===f);
+  const rows=list.map(a=>{const p=parseShift((sh[a.id]||{})[d]),st=(att[a.id]||{})[d]||'',ar=parseShift((ac[a.id]||{})[d]);
+    const eff=st==='y'?(ar?ar.mins:p.mins):0;return {a,p,st,ar,eff}});
+  const pl=rows.reduce((n,r)=>n+r.p.mins,0)/60,real=rows.reduce((n,r)=>n+r.eff,0)/60;
+  return {rows,pl,real,came:rows.filter(r=>r.st==='y').length,miss:rows.filter(r=>r.st==='n'),pend:rows.filter(r=>!r.st).length};
+}
+function renderAtt(){
+  if(!$('#atD'))return;
+  if(!$('#atD').value)$('#atD').value=atDate;
+  const D=atData(atDate),dw=parse(atDate).getDay();
+  $('#atH').textContent=`יום ${DAYS[dw]} ${fmt(atDate)}`;
+  $('#atS').innerHTML=[['',D.came+' מתוך '+D.rows.length,'נציגים הגיעו'],['',hrs(D.real)+' מתוך '+hrs(D.pl),'שעות בפועל מתוך תכנון'],[D.miss.length?'r':'g',D.miss.length,'חסרים'],['',D.pend,'עוד לא סומנו']].map(([c,b,t])=>`<div class="c ${c}"><b>${esc(b)}</b><span>${t}</span></div>`).join('');
+  $('#atM').innerHTML=D.miss.length?`<b>חסרים היום (${D.miss.length}):</b><div class="names">${D.miss.map(r=>`<span class="un">${esc(r.a.name)}${r.a.team?' · '+TEAMS[r.a.team]:''}</span>`).join('')}</div>`:'';
+  $('#atL').innerHTML=D.rows.length?D.rows.map(r=>`<div class="atr ${r.st}" data-ar="${esc(r.a.id)}"><span class="nm">${esc(r.a.name)}${r.a.team?` <small class="tm t${r.a.team}">${TEAMS[r.a.team]}</small>`:''}</span><span class="pl">בסידור: <bdi dir="ltr">${esc(r.p.txt.replace(/\//g,' + '))}</bdi></span><button type="button" class="ok${r.st==='y'?' on':''}" data-at="y">הגיע/ה ✓</button><button type="button" class="no${r.st==='n'?' on':''}" data-at="n">חסר/ה ✗</button>${r.st==='y'?`<label class="atx">שעות בפועל, אם שונה: <input value="${esc(r.ar?r.ar.txt:'')}" placeholder="${esc(r.p.txt)}" data-ac="1" aria-label="שעות בפועל"></label>`:''}</div>`).join(''):'<div class="empty"><p class="mute">אין נציגים משובצים ביום הזה. כדאי לוודא שהוזנו שעות בסידור השבועי.</p></div>';
+}
+async function setAtt(id,d,v){
+  if(!db)return toast('אין חיבור למאגר');const FV=firebase.firestore.FieldValue,u={att:{[id]:{[d]:v||FV.delete()}}};
+  if(v!=='y')u.actual={[id]:{[d]:FV.delete()}};
+  try{await db.doc('weeks/'+wkOf(d)).set(u,{merge:true})}catch(x){fail(x)}
+}
+$('#atD').onchange=e=>{if(e.target.value){atDate=e.target.value;renderAtt()}};
+$('#atT').onclick=()=>{atDate=today;$('#atD').value=today;renderAtt()};
+$('#atF').onchange=renderAtt;
+$('#atL').addEventListener('click',e=>{const b=e.target.closest('[data-at]');if(!b)return;const id=b.closest('[data-ar]').dataset.ar,cur=(((weeks[wkOf(atDate)]||{}).att||{})[id]||{})[atDate]||'';setAtt(id,atDate,cur===b.dataset.at?'':b.dataset.at)});
+$('#atL').addEventListener('change',async e=>{const i=e.target.closest('[data-ac]');if(!i)return;const id=i.closest('[data-ar]').dataset.ar,x=parseShift(i.value);
+  if(x===false){i.classList.add('bad');return toast('לא הבנתי את השעות — כותבים למשל 10-15')}
+  const FV=firebase.firestore.FieldValue;try{await db.doc('weeks/'+wkOf(atDate)).set({actual:{[id]:{[atDate]:x?x.txt:FV.delete()}}},{merge:true})}catch(z){fail(z)}});
+$('#atAll').onclick=async()=>{
+  if(!db)return toast('אין חיבור למאגר');const D=atData(atDate),todo=D.rows.filter(r=>!r.st);
+  if(!todo.length)return toast('כולם כבר סומנו');
+  const att={};todo.forEach(r=>att[r.a.id]={[atDate]:'y'});
+  try{await db.doc('weeks/'+wkOf(atDate)).set({att},{merge:true});toast(`סומנו ${todo.length} נציגים כהגיעו. עכשיו מסמנים את החסרים`)}catch(x){fail(x)}};
+$('#atC').onclick=async()=>{const D=atData(atDate);
+  const t=`אישור הגעה — ${DAYS[parse(atDate).getDay()]} ${fmt(atDate)}\nנציגים: ${D.came} מתוך ${D.rows.length}\nשעות: ${hrs(D.real)} בפועל מתוך ${hrs(D.pl)} בתכנון`+(D.miss.length?`\nחסרים (${D.miss.length}): ${D.miss.map(r=>r.a.name).join(', ')}`:'')+(D.pend?`\nעוד לא סומנו: ${D.pend}`:'');
+  try{await navigator.clipboard.writeText(t);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}};
+
 /* ---------- routing + data ---------- */
 function route(){
-  view=['week','requests','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'week';
+  view=['week','attend','requests','agents'].includes(location.hash.slice(1))?location.hash.slice(1):'week';
   document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+view);
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
 }
 function render(){
   const fa=$('#fA').value;
   $('#fA').innerHTML='<option value="">כל הנציגים</option>'+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');$('#fA').value=fa;
-  renderWeek();renderReqs();renderAgents();
+  renderWeek();renderReqs();renderAgents();renderAtt();
 }
 addEventListener('hashchange',route);route();render();
 
@@ -787,7 +860,7 @@ else{
     const seen=new Set(),ready=k=>{seen.add(k);if(seen.size===3){clearTimeout(t);status('')}};
     subs.push(db.collection('agents').onSnapshot(s=>{agents=s.docs.map(d=>({id:d.id,...d.data()})).filter(a=>a.name).sort((a,b)=>String(a.name).localeCompare(String(b.name),'he'));if(!s.metadata.fromCache)ready('a');render()},err));
     subs.push(db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(d=>({id:d.id,...d.data()})).filter(r=>r.from);if(!s.metadata.fromCache)ready('r');render()},err));
-    subs.push(db.collection('weeks').onSnapshot(s=>{weeks={};s.docs.forEach(d=>weeks[d.id]=d.data());if(!s.metadata.fromCache)ready('w');renderWeek()},err));
+    subs.push(db.collection('weeks').onSnapshot(s=>{weeks={};s.docs.forEach(d=>weeks[d.id]=d.data());if(!s.metadata.fromCache)ready('w');renderWeek();renderAtt()},err));
   });
 }
 }
