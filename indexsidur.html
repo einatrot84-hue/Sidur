@@ -126,6 +126,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
   <div class="tools">
     <button class="pri big" id="addW"><b>+ הוספת אילוץ</b><small>חופש, מחלה, מילואים, אירוע</small></button>
     <button class="pri big" id="img"><b>תמונת סידור לנציגים</b><small>תמונה יפה לשליחה בוואטסאפ</small></button>
+    <button class="big" id="prt"><b>תמונה להדפסה (לאחמ"שים)</b><small>רקע לבן, כל הנציגים, גודל A4</small></button>
     <button class="big" id="copyS"><b>העתקת הסידור כטקסט</b><small>להדבקה בהודעה</small></button>
     <button class="big" id="cpW"><b>העתקת שעות משבוע שעבר</b><small>ממלא רק תאים ריקים, לא נוגע בימים נעולים</small></button>
     <input id="q" placeholder="חיפוש נציג לפי שם">
@@ -182,6 +183,8 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
 .arow small{white-space:nowrap;color:var(--mute)}
 .arow button{min-height:40px;font-size:14px;white-space:nowrap}
 
+ #prArea{display:none}
+@media print{@page{size:A4 portrait;margin:8mm}body>*:not(#prArea){display:none!important}#prArea{display:block!important}#prArea img{width:100%;max-height:277mm;object-fit:contain;display:block}}
 .tm{display:inline-block;margin-top:2px;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}
 .tm.to{background:#e6dcff;color:#4a2a8a}.tm.tl{background:#ffdce9;color:#9a1650}
 .cpa{display:block;margin-top:4px;min-height:28px;font-size:12px;padding:0 8px;background:#fff;border:1px solid var(--line);border-radius:8px;color:#5a3a6a;cursor:pointer}
@@ -256,8 +259,8 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
   <button class="pri" type="submit" style="width:100%;margin-top:8px">כניסה</button>
 </form></div>
 <div class="ov" id="ovP" hidden><div class="dlg" style="width:min(760px,100%)">
-  <h2 style="margin-top:0">תמונת הסידור לנציגים</h2>
-  <p class="mute" style="margin-top:0">כך זה ייראה. אפשר לשתף ישר לוואטסאפ, או לשמור לטלפון ולשלוח משם.</p>
+  <h2 style="margin-top:0" id="pT">תמונת הסידור לנציגים</h2>
+  <p class="mute" style="margin-top:0" id="pH">כך זה ייראה. אפשר לשתף ישר לוואטסאפ, או לשמור לטלפון ולשלוח משם.</p>
   <div style="max-height:55vh;overflow:auto;border:1.5px solid var(--line);border-radius:12px"><img id="pImg" alt="תמונת הסידור" style="width:100%;display:block"></div>
   <div class="btns"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" type="button" id="pShare">שיתוף לוואטסאפ</button><button type="button" id="pSave">שמירה לטלפון</button></div><button type="button" id="pX">סגירה</button></div>
 </div></div>
@@ -679,11 +682,64 @@ async function buildImg(){
   return await new Promise(res=>c.toBlob(res,'image/png'));
 }
 $('#img').onclick=async()=>{
+  $('#pT').textContent='תמונת הסידור לנציגים';$('#pH').textContent='כך זה ייראה. אפשר לשתף ישר לוואטסאפ, או לשמור לטלפון ולשלוח משם.';$('#pShare').hidden=false;
   const b=$('#img');b.disabled=true;const t=b.textContent;b.textContent='מכינה תמונה…';
   try{pBlob=await buildImg();if(pBlob){pName=`סידור ${fmt(iso(wk))}-${fmt(iso(addD(wk,6)))}.png`;$('#pImg').src=URL.createObjectURL(pBlob);$('#ovP').hidden=false}}
   catch(e){console.error(e);toast('לא הצלחתי להכין תמונה')}
   b.disabled=false;b.textContent=t;
 };
+async function buildPrint(){
+  const nd=showSat?7:6,dates=[...Array(nd)].map((_,i)=>iso(addD(wk,i))),sh=(weeks[iso(wk)]||{}).shifts||{};
+  const act=agents.filter(a=>a.active!==false);
+  if(!act.some(a=>dates.some(d=>parseShift((sh[a.id]||{})[d])))){toast('עוד אין משמרות בשבוע הזה');return null}
+  try{await Promise.all([document.fonts.load('700 20px Heebo'),document.fonts.load('400 20px Heebo')])}catch(e){}
+  const F=(w,z)=>`${w} ${z}px Heebo, Arial, sans-serif`;
+  const order=['o','l',''],groups=order.map(t=>({t,l:act.filter(a=>(a.team||'')===t)})).filter(g=>g.l.length);
+  const multi=groups.length>1||(groups[0]&&groups[0].t);
+  const W=1654,pad=40,nameW=250,whW=110,colW=Math.floor((W-pad*2-nameW-whW)/nd),rowH=40,bandH=34,headH=100,thH=64;
+  const rows=groups.reduce((n,g)=>n+g.l.length,0),bands=multi?groups.length:0;
+  const H=Math.max(1170,headH+thH+rows*rowH+bands*bandH+rowH*2+70);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.direction='rtl';
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.textAlign='right';x.font=F(700,38);x.fillText('סידור עבודה  ·  '+$('#wkLbl').textContent.replace('שבוע ',''),W-pad,56);
+  const colX=i=>W-pad-nameW-colW*(i+1),whX=pad,L=pad,R=W-pad;
+  x.strokeStyle='#000';x.lineWidth=1.5;
+  let y=headH;
+  x.fillStyle='#e4e4e4';x.fillRect(L,y,R-L,thH);x.fillStyle='#000';x.font=F(700,22);x.textAlign='right';x.fillText('נציג/ה',R-12,y+40);
+  dates.forEach((d,i)=>{const cx=colX(i)+colW/2;x.textAlign='center';x.font=F(700,24);x.fillText(DAYS[i],cx,y+28);x.font=F(400,18);x.fillText(fmt(d),cx,y+52)});
+  x.textAlign='center';x.font=F(700,20);x.fillText('סה״כ שע׳',whX+whW/2,y+40);
+  y+=thH;const top=headH,lines=[];
+  const dayN=dates.map(()=>0),dayH=dates.map(()=>0);
+  for(const g of groups){
+    if(multi){x.fillStyle='#cfcfcf';x.fillRect(L,y,R-L,bandH);x.fillStyle='#000';x.textAlign='right';x.font=F(700,21);x.fillText(g.t?TEAMS[g.t]:'בלי צוות',R-12,y+24);lines.push(y);y+=bandH}
+    for(const a of g.l){
+      let wh=0;
+      x.fillStyle='#000';x.textAlign='right';x.font=F(700,21);x.fillText(a.name,R-12,y+27);
+      dates.forEach((d,i)=>{const p=parseShift((sh[a.id]||{})[d]),cx=colX(i);
+        if(p){wh+=p.mins/60;dayN[i]++;dayH[i]+=p.mins/60;x.fillStyle='#000';x.textAlign='center';x.direction='ltr';x.font=F(700,p.segs.length>1?17:21);x.fillText(p.txt.replace(/\//g,' + '),cx+colW/2,y+27);x.direction='rtl'}
+        else{const r=reqs.find(r=>r.agentId===a.id&&matches(r,d)&&(r.part||'all')==='all'&&r.status!=='pend');
+          if(r){x.fillStyle='#ececec';x.fillRect(cx+1,y+1,colW-2,rowH-2);x.fillStyle='#444';x.textAlign='center';x.font=F(400,17);const k=KINDS[r.kind]||KINDS.other;x.fillText(r.kind==='fixed'||r.kind==='week'?'לא עובד/ת':k[0],cx+colW/2,y+26)}}});
+      x.fillStyle='#000';x.textAlign='center';x.font=F(700,21);x.fillText(wh?String(hrs(wh)):'',whX+whW/2,y+27);
+      lines.push(y);y+=rowH}}
+  x.fillStyle='#e4e4e4';x.fillRect(L,y,R-L,rowH*2);x.fillStyle='#000';x.textAlign='right';x.font=F(700,20);x.fillText('נציגים',R-12,y+27);x.fillText('סה״כ שעות',R-12,y+rowH+27);
+  x.textAlign='center';x.font=F(700,22);let tot=0;
+  dates.forEach((d,i)=>{const cx=colX(i)+colW/2;x.fillText(String(dayN[i]),cx,y+27);x.fillText(String(hrs(dayH[i])),cx,y+rowH+27);tot+=dayH[i]});
+  x.fillText(String(hrs(tot)),whX+whW/2,y+rowH+27);
+  lines.push(y,y+rowH);y+=rowH*2;
+  x.lineWidth=1;x.strokeStyle='#777';
+  for(const ly of lines){x.beginPath();x.moveTo(L,ly);x.lineTo(R,ly);x.stroke()}
+  for(let i=0;i<=nd;i++){const vx=colX(i)+(i===nd?0:0);x.beginPath();x.moveTo(vx+(i===0?0:0),top);x.lineTo(vx,y);x.stroke()}
+  x.beginPath();x.moveTo(colX(0)+colW,top);x.lineTo(colX(0)+colW,y);x.stroke();
+  x.beginPath();x.moveTo(whX+whW,top);x.lineTo(whX+whW,y);x.stroke();
+  x.lineWidth=2;x.strokeStyle='#000';x.strokeRect(L,top,R-L,y-top);
+  x.fillStyle='#555';x.textAlign='right';x.font=F(400,16);x.fillText('תאים אפורים = היעדרות (חופשה, מחלה, מילואים וכו׳) · לשימוש פנימי בלבד',R,y+30);
+  return await new Promise(res=>c.toBlob(res,'image/png'));
+}
+$('#prt').onclick=async()=>{
+  const b=$('#prt');b.disabled=true;const t=b.innerHTML;b.textContent='מכינה תמונה…';
+  try{pBlob=await buildPrint();if(pBlob){pName=`סידור להדפסה ${fmt(iso(wk))}-${fmt(iso(addD(wk,6)))}.png`;$('#pImg').src=URL.createObjectURL(pBlob);$('#pT').textContent='תמונת הסידור להדפסה';$('#pH').textContent='זו תמונה רגילה (PNG), לא PDF. לוחצים "שמירה לטלפון" ואז מדפיסים מהגלריה / ממציג התמונות. כוללת את כל הנציגים לפי צוות, והיעדרויות באפור (לשימוש פנימי, לא לשלוח לנציגים).';$('#pShare').hidden=true;$('#pShare').hidden=true;$('#ovP').hidden=false}}
+  catch(e){console.error(e);toast('לא הצלחתי להכין תמונה')}
+  b.disabled=false;b.innerHTML=t};
+const _unused=()=>{if(!pBlob)return;let a=document.getElementById('prArea');if(!a){a=document.createElement('div');a.id='prArea';document.body.appendChild(a)}a.innerHTML='';const im=new Image();im.src=$('#pImg').src;a.appendChild(im);const go=()=>setTimeout(()=>window.print(),150);im.complete?go():im.onload=go};
 $('#pX').onclick=()=>$('#ovP').hidden=true;
 $('#ovP').addEventListener('click',e=>{if(e.target.id==='ovP')$('#ovP').hidden=true});
 $('#pSave').onclick=()=>{if(!pBlob)return;const a=document.createElement('a');a.href=URL.createObjectURL(pBlob);a.download=pName;document.body.appendChild(a);a.click();a.remove();toast('התמונה נשמרה בהורדות')};
