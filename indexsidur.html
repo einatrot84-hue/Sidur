@@ -178,12 +178,17 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
     <ul><li>בוחרים יום (ברירת מחדל: היום). מופיעים כל הנציגים שמשובצים בו.</li>
     <li>לוחצים <b>"הגיע/ה"</b> או <b>"חסר/ה"</b> ליד כל אחד. לחיצה שנייה מבטלת. אפשר גם <b>"סימון כולם כהגיעו"</b> ואז לסמן רק את החסרים.</li>
     <li>למעלה רואים מיד: <b>שעות בתכנון מול בפועל</b>, ו<b>כמה נציגים הגיעו מתוך כמה</b> היו מתוכננים.</li>
+    <li>נציג שהגיע ולא היה בסידור: בוחרים אותו ברשימה למעלה ולוחצים <b>"+ הוספת נציג שהגיע ולא היה בסידור"</b>, ואז כותבים לו שעות בפועל. השעות שלו נכנסות לסכום כתוספת.</li>
     <li>אם יש חוסר ומוסיפים שעות לנציג שהגיע, כותבים <b>"תוספת שעות"</b> (למשל 2). השעות בפועל למעלה מתעדכנות מיד. אם הגיע בשעות אחרות לגמרי (איחור, יצא מוקדם), כותבים "שעות בפועל".</li></ul></div>
   <div class="flt">
     <input type="date" id="atD" aria-label="תאריך">
     <button id="atT">היום</button>
     <select id="atF" aria-label="צוות"><option value="">כל הצוותים</option><option value="o">צוות אורטל</option><option value="l">צוות לילא</option><option value="n">בלי צוות</option></select>
     <button class="pri" id="atAll">סימון כולם כהגיעו</button>
+  </div>
+  <div class="flt" id="atXBox" style="margin-top:6px">
+    <select id="atX" aria-label="נציג שלא בסידור"></select>
+    <button id="atXb">+ הוספת נציג שהגיע ולא היה בסידור</button>
   </div>
   <h2 id="atH"></h2>
   <div class="atb" id="atS"></div>
@@ -783,22 +788,24 @@ let atDate=today;
 const wkOf=d=>iso(sunday(parse(d)));
 function atData(d){
   const W=weeks[wkOf(d)]||{},sh=W.shifts||{},att=W.att||{},ac=W.actual||{},ex=W.extra||{};
-  let list=agents.filter(a=>a.active!==false&&parseShift((sh[a.id]||{})[d]));
+  let list=agents.filter(a=>a.active!==false&&(parseShift((sh[a.id]||{})[d])||((att[a.id]||{})[d])));
   const f=$('#atF').value;if(f)list=list.filter(a=>f==='n'?!a.team:a.team===f);
-  const rows=list.map(a=>{const p=parseShift((sh[a.id]||{})[d]),st=(att[a.id]||{})[d]||'',ar=parseShift((ac[a.id]||{})[d]);
+  const rows=list.map(a=>{const p0=parseShift((sh[a.id]||{})[d]),p=p0||{mins:0,txt:'',un:1},st=(att[a.id]||{})[d]||'',ar=parseShift((ac[a.id]||{})[d]);
     const xt=Number(((ex[a.id]||{})[d])||0)||0,eff=st==='y'?(ar?ar.mins:p.mins)+xt*60:0;return {a,p,st,ar,xt,eff}});
-  const pl=rows.reduce((n,r)=>n+r.p.mins,0)/60,real=rows.reduce((n,r)=>n+r.eff,0)/60;
-  return {rows,extra:rows.reduce((n,r)=>n+(r.st==='y'?r.xt:0),0),pl,real,came:rows.filter(r=>r.st==='y').length,miss:rows.filter(r=>r.st==='n'),pend:rows.filter(r=>!r.st).length};
+  const planned=rows.filter(r=>!r.p.un),unp=rows.filter(r=>r.p.un&&r.st==='y').length,pl=rows.reduce((n,r)=>n+r.p.mins,0)/60,real=rows.reduce((n,r)=>n+r.eff,0)/60;
+  return {rows,planned,unp,extra:rows.reduce((n,r)=>n+(r.st==='y'?r.xt:0),0),pl,real,came:rows.filter(r=>r.st==='y'&&!r.p.un).length,miss:rows.filter(r=>r.st==='n'),pend:rows.filter(r=>!r.st&&!r.p.un).length};
 }
 function renderAtt(){
   if(!$('#atD'))return;
   const ae=document.activeElement,kp=ae&&ae.dataset&&(ae.dataset.ac||ae.dataset.ax)?{id:ae.closest('[data-ar]').dataset.ar,k:ae.dataset.ac?'ac':'ax',v:ae.value,p:ae.selectionStart}:null;
   if(!$('#atD').value)$('#atD').value=atDate;
   const D=atData(atDate),dw=parse(atDate).getDay();
+  {const inR=new Set(D.rows.map(r=>r.a.id)),W=weeks[wkOf(atDate)]||{},sh=W.shifts||{};const cur=$('#atX').value;
+   $('#atX').innerHTML='<option value="">בחרי נציג שלא בסידור…</option>'+agents.filter(a=>a.active!==false&&!inR.has(a.id)&&!parseShift((sh[a.id]||{})[atDate])).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');$('#atX').value=cur}
   $('#atH').textContent=`יום ${DAYS[dw]} ${fmt(atDate)}`;
-  $('#atS').innerHTML=[['',D.came+' מתוך '+D.rows.length,'נציגים הגיעו'],['',hrs(D.real)+' מתוך '+hrs(D.pl),'שעות בפועל מתוך תכנון'],[D.miss.length?'r':'g',D.miss.length,'חסרים'],['',D.pend,'עוד לא סומנו']].map(([c,b,t])=>`<div class="c ${c}"><b>${esc(b)}</b><span>${t}</span></div>`).join('');
+  $('#atS').innerHTML=[['',D.came+' מתוך '+D.planned.length,'נציגים הגיעו'+(D.unp?` (+${D.unp} שלא בסידור)`:'')],['',hrs(D.real)+' מתוך '+hrs(D.pl),'שעות בפועל מתוך תכנון'],[D.miss.length?'r':'g',D.miss.length,'חסרים'],['',D.pend,'עוד לא סומנו']].map(([c,b,t])=>`<div class="c ${c}"><b>${esc(b)}</b><span>${t}</span></div>`).join('');
   $('#atM').innerHTML=D.miss.length?`<b>חסרים היום (${D.miss.length}):</b><div class="names">${D.miss.map(r=>`<span class="un">${esc(r.a.name)}${r.a.team?' · '+TEAMS[r.a.team]:''}</span>`).join('')}</div>`:'';
-  $('#atL').innerHTML=D.rows.length?D.rows.map(r=>`<div class="atr ${r.st}" data-ar="${esc(r.a.id)}"><span class="nm">${esc(r.a.name)}${r.a.team?` <small class="tm t${r.a.team}">${TEAMS[r.a.team]}</small>`:''}</span><span class="pl">בסידור: <bdi dir="ltr">${esc(r.p.txt.replace(/\//g,' + '))}</bdi></span><button type="button" class="ok${r.st==='y'?' on':''}" data-at="y">הגיע/ה ✓</button><button type="button" class="no${r.st==='n'?' on':''}" data-at="n">חסר/ה ✗</button>${r.st==='y'?`<label class="atx">תוספת שעות: <input type="number" step="0.25" min="0" inputmode="decimal" value="${r.xt||''}" placeholder="0" data-ax="1" aria-label="תוספת שעות"></label><label class="atx">שעות בפועל, אם שונה: <input value="${esc(r.ar?r.ar.txt:'')}" placeholder="${esc(r.p.txt)}" data-ac="1" aria-label="שעות בפועל"></label><span class="atx"><b>בפועל: ${hrs(r.eff/60)} שע׳</b>${r.xt?` (כולל תוספת ${hrs(r.xt)})`:''}</span>`:''}</div>`).join(''):'<div class="empty"><p class="mute">אין נציגים משובצים ביום הזה. כדאי לוודא שהוזנו שעות בסידור השבועי.</p></div>';
+  $('#atL').innerHTML=D.rows.length?D.rows.map(r=>`<div class="atr ${r.st}" data-ar="${esc(r.a.id)}"><span class="nm">${esc(r.a.name)}${r.a.team?` <small class="tm t${r.a.team}">${TEAMS[r.a.team]}</small>`:''}</span><span class="pl">${r.p.un?'<b>לא בסידור</b>':'בסידור: <bdi dir="ltr">'+esc(r.p.txt.replace(/\//g,' + '))+'</bdi>'}</span><button type="button" class="ok${r.st==='y'?' on':''}" data-at="y">הגיע/ה ✓</button>${r.p.un?'':`<button type="button" class="no${r.st==='n'?' on':''}" data-at="n">חסר/ה ✗</button>`}${r.st==='y'?`<label class="atx">תוספת שעות: <input type="number" step="0.25" min="0" inputmode="decimal" value="${r.xt||''}" placeholder="0" data-ax="1" aria-label="תוספת שעות"></label><label class="atx">שעות בפועל, אם שונה: <input value="${esc(r.ar?r.ar.txt:'')}" placeholder="${esc(r.p.un?'למשל 9-15':r.p.txt)}" data-ac="1" aria-label="שעות בפועל"></label><span class="atx"><b>בפועל: ${hrs(r.eff/60)} שע׳</b>${r.xt?` (כולל תוספת ${hrs(r.xt)})`:''}</span>`:''}</div>`).join(''):'<div class="empty"><p class="mute">אין נציגים משובצים ביום הזה. כדאי לוודא שהוזנו שעות בסידור השבועי.</p></div>';
   if(kp){const el=document.querySelector(`[data-ar="${CSS.escape(kp.id)}"] [data-${kp.k}]`);if(el){el.value=kp.v;el.focus();try{el.setSelectionRange(kp.p,kp.p)}catch(x){}}}
 }
 async function setAtt(id,d,v){
@@ -807,6 +814,7 @@ async function setAtt(id,d,v){
   try{await db.doc('weeks/'+wkOf(d)).set(u,{merge:true})}catch(x){fail(x)}
 }
 $('#atD').onchange=e=>{if(e.target.value){atDate=e.target.value;renderAtt()}};
+$('#atXb').onclick=async()=>{const id=$('#atX').value;if(!id)return toast('קודם בוחרים נציג מהרשימה');await setAtt(id,atDate,'y');$('#atX').value='';toast('נוסף. אפשר לכתוב לו שעות בפועל')};
 $('#atT').onclick=()=>{atDate=today;$('#atD').value=today;renderAtt()};
 $('#atF').onchange=renderAtt;
 $('#atL').addEventListener('click',e=>{const b=e.target.closest('[data-at]');if(!b)return;const id=b.closest('[data-ar]').dataset.ar,cur=(((weeks[wkOf(atDate)]||{}).att||{})[id]||{})[atDate]||'';setAtt(id,atDate,cur===b.dataset.at?'':b.dataset.at)});
@@ -826,7 +834,7 @@ $('#atAll').onclick=async()=>{
   const att={};todo.forEach(r=>att[r.a.id]={[atDate]:'y'});
   try{await db.doc('weeks/'+wkOf(atDate)).set({att},{merge:true});toast(`סומנו ${todo.length} נציגים כהגיעו. עכשיו מסמנים את החסרים`)}catch(x){fail(x)}};
 $('#atC').onclick=async()=>{const D=atData(atDate);
-  const t=`אישור הגעה — ${DAYS[parse(atDate).getDay()]} ${fmt(atDate)}\nנציגים: ${D.came} מתוך ${D.rows.length}\nשעות: ${hrs(D.real)} בפועל מתוך ${hrs(D.pl)} בתכנון${D.extra?` (כולל ${hrs(D.extra)} שעות תוספת)`:''}`+(D.miss.length?`\nחסרים (${D.miss.length}): ${D.miss.map(r=>r.a.name).join(', ')}`:'')+(D.pend?`\nעוד לא סומנו: ${D.pend}`:'');
+  const t=`אישור הגעה — ${DAYS[parse(atDate).getDay()]} ${fmt(atDate)}\nנציגים: ${D.came} מתוך ${D.planned.length}${D.unp?` (+${D.unp} שלא היו בסידור)`:''}\nשעות: ${hrs(D.real)} בפועל מתוך ${hrs(D.pl)} בתכנון${D.extra?` (כולל ${hrs(D.extra)} שעות תוספת)`:''}`+(D.miss.length?`\nחסרים (${D.miss.length}): ${D.miss.map(r=>r.a.name).join(', ')}`:'')+(D.pend?`\nעוד לא סומנו: ${D.pend}`:'');
   try{await navigator.clipboard.writeText(t);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}};
 
 /* ---------- routing + data ---------- */
