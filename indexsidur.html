@@ -195,6 +195,8 @@ table.lst{width:100%;border-collapse:collapse;background:var(--card);border-radi
   <div class="miss" id="atM"></div>
   <div id="atL"></div>
   <button id="atC" style="margin-top:10px">העתקת סיכום ההגעה כטקסט</button>
+  <button id="atP" style="margin-top:10px">העתקת רשימת מי שהגיע</button>
+  <textarea id="atTx" hidden readonly style="width:100%;min-height:200px;margin-top:10px"></textarea>
 </div></section>
 <section class="band view" id="v-requests" hidden><div class="wrap">
   <div class="intro"><b>מה יש כאן?</b> כל החופשות והאילוצים שהוזנו, בכל השבועות — במקום אחד.
@@ -833,6 +835,14 @@ $('#atAll').onclick=async()=>{
   if(!todo.length)return toast('כולם כבר סומנו');
   const att={};todo.forEach(r=>att[r.a.id]={[atDate]:'y'});
   try{await db.doc('weeks/'+wkOf(atDate)).set({att},{merge:true});toast(`סומנו ${todo.length} נציגים כהגיעו. עכשיו מסמנים את החסרים`)}catch(x){fail(x)}};
+$('#atP').onclick=async()=>{const D=atData(atDate),ok=D.rows.filter(r=>r.st==='y');
+  if(!ok.length)return toast('עוד לא סומנו נציגים שהגיעו');
+  const tn=t=>t?TEAMS[t]:'בלי צוות';let out=`נוכחים — ${DAYS[parse(atDate).getDay()]} ${fmt(atDate)} (${ok.length})`;
+  for(const t of ['o','l','']){const g=ok.filter(r=>(r.a.team||'')===t);if(!g.length)continue;
+    out+=`\n\n${tn(t)} (${g.length}):\n`+g.map(r=>`• ${r.a.name}${r.p.un?' (לא בסידור)':''} — ${hrs(r.eff/60)} שע׳`).join('\n')}
+  out+=`\n\nסה״כ שעות בפועל: ${hrs(D.real)}`;
+  const tx=$('#atTx');tx.value=out;tx.hidden=false;
+  try{await navigator.clipboard.writeText(out);toast('הרשימה הועתקה')}catch(e){tx.select();toast('ההעתקה נחסמה. הרשימה מוצגת למטה, אפשר להעתיק משם')}};
 $('#atC').onclick=async()=>{const D=atData(atDate);
   const t=`אישור הגעה — ${DAYS[parse(atDate).getDay()]} ${fmt(atDate)}\nנציגים: ${D.came} מתוך ${D.planned.length}${D.unp?` (+${D.unp} שלא היו בסידור)`:''}\nשעות: ${hrs(D.real)} בפועל מתוך ${hrs(D.pl)} בתכנון${D.extra?` (כולל ${hrs(D.extra)} שעות תוספת)`:''}`+(D.miss.length?`\nחסרים (${D.miss.length}): ${D.miss.map(r=>r.a.name).join(', ')}`:'')+(D.pend?`\nעוד לא סומנו: ${D.pend}`:'');
   try{await navigator.clipboard.writeText(t);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה בדפדפן')}};
